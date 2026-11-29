@@ -62,7 +62,7 @@ func New(r runner.Runner, l paths.Layout, opts ...Option) *Orchestrator {
 func (o *Orchestrator) RunPhase(ctx context.Context, phase Phase) error {
 	o.logf("Phase: %s", phase.Name)
 
-	if err := o.compose(ctx, append([]string{"pull"}, phase.Services...)); err != nil {
+	if err := o.pull(ctx, phase.Services); err != nil {
 		return fmt.Errorf("bootstrap: pull images for %s: %w", phase.Name, err)
 	}
 	if err := o.compose(ctx, append([]string{"up", "-d"}, phase.Services...)); err != nil {
@@ -153,7 +153,7 @@ func (o *Orchestrator) EnsureDatabases(ctx context.Context) error {
 // changed on disk.
 func (o *Orchestrator) UpdateAndRestart(ctx context.Context) error {
 	o.logf("Pulling images")
-	if err := o.compose(ctx, []string{"pull"}); err != nil {
+	if err := o.pull(ctx, nil); err != nil {
 		return fmt.Errorf("bootstrap: pull images: %w", err)
 	}
 	o.logf("Restarting the stack")
@@ -195,42 +195,4 @@ func (o *Orchestrator) explainZitadelFailure(ctx context.Context, original error
 		"root-owned (by Docker itself) before it could be made writable by the "+
 		"container's own user. Fix its ownership (chown 1000:1000 on the machinekey "+
 		"directory under your install root) and re-run", original)
-}
-
-// compose runs one docker compose sub-command against the production file.
-func (o *Orchestrator) compose(ctx context.Context, args []string) error {
-	full := append([]string{"compose", "-f", o.layout.ComposeFile()}, args...)
-
-	res, err := o.runner.Run(ctx, runner.Command{
-		Name:   "docker",
-		Args:   full,
-		Dir:    o.layout.Root,
-		Env:    o.env,
-		Stdout: o.log,
-	})
-	if err != nil {
-		return err
-	}
-	if res.ExitCode != 0 {
-		return fmt.Errorf("docker compose %v exited with code %d: %s",
-			args, res.ExitCode, trimForError(res.Stderr))
-	}
-	return nil
-}
-
-// logf writes a progress line when a logger is attached.
-func (o *Orchestrator) logf(format string, args ...any) {
-	if o.log == nil {
-		return
-	}
-	fmt.Fprintf(o.log, format+"\n", args...)
-}
-
-// trimForError shortens command output so an error stays readable.
-func trimForError(s string) string {
-	const max = 500
-	if len(s) <= max {
-		return s
-	}
-	return s[len(s)-max:]
 }

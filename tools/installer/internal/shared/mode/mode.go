@@ -50,8 +50,8 @@ func (m Mode) WantsWizard() bool {
 // directory is just an install.
 //
 // Only the completion marker counts as "installed". A .env alone is not
-// enough: it is written well before the stack ever starts (see
-// app.renderConfiguration), so a run that crashes anywhere between that write
+// enough: it is written before the stack ever starts (see
+// app.commitConfiguration), so a run that crashes anywhere between that write
 // and a successful bootstrap leaves a .env with no running containers behind
 // it. Treating that as ModeUpdate would send every following run straight
 // into runUpdate's single-phase restart, which skips PhaseEdgeAuth entirely

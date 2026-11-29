@@ -3,14 +3,24 @@ package bootstrap
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
 	"alfheim/installer/internal/shared/runner"
 )
 
-// pollInterval is how often container health is sampled.
-const pollInterval = 3 * time.Second
+const (
+	// pollInterval is how often container health is sampled.
+	pollInterval = 3 * time.Second
+	// statusInterval is how often a long wait prints what it is waiting on.
+	statusInterval = 15 * time.Second
+	// maxRestarts is how many restarts during one wait mark a container as
+	// crash-looping. A dependency settling may cost one or two.
+	maxRestarts = 3
+	// crashLogLines is how much of a failed container's log is shown.
+	crashLogLines = 30
+)
 
 // clock abstracts time so the timeout path is testable without real waiting.
 type clock interface {
@@ -44,31 +54,57 @@ const (
 	healthFailed
 )
 
-// waitHealthy blocks until the target reports healthy, or fails.
+// probeResult is one sample of a container's state.
+type probeResult struct {
+	state healthState
+	// detail is the Docker state or health status, for messages.
+	detail string
+	// restarts is the container's restart count.
+	restarts int
+}
+
+// waitHealthy blocks until the target reports healthy, or fails. While it
+// waits it prints what it is waiting on every statusInterval, and a
+// container that restarts maxRestarts times is reported at once with its
+// last log lines instead of after the full timeout (issue #455).
 //
 // A container without a healthcheck is considered ready as soon as it runs,
 // which matches how the previous shell installer behaved.
 func (o *Orchestrator) waitHealthy(ctx context.Context, target HealthTarget) error {
-	deadline := o.clock.Now().Add(target.Timeout)
+	started := o.clock.Now()
+	deadline := started.Add(target.Timeout)
+	nextStatus := started.Add(statusInterval)
+	baseline := -1
 
 	for {
-		state, detail, err := o.probe(ctx, target.Container)
+		p, err := o.probe(ctx, target.Container)
 		if err != nil {
 			return err
 		}
-
-		switch state {
-		case healthReady:
-			o.logf("  %s is ready", target.Label)
-			return nil
-		case healthFailed:
-			return fmt.Errorf("bootstrap: %s failed to start (%s); inspect it with: docker logs %s",
-				target.Label, detail, target.Container)
+		if baseline < 0 {
+			baseline = p.restarts
 		}
 
-		if !o.clock.Now().Before(deadline) {
+		switch {
+		case p.state == healthReady:
+			o.logf("  %s is ready", target.Label)
+			return nil
+		case p.state == healthFailed:
+			return fmt.Errorf("bootstrap: %s failed to start (%s); inspect it with: docker logs %s",
+				target.Label, p.detail, target.Container)
+		case p.restarts-baseline >= maxRestarts:
+			return fmt.Errorf("bootstrap: %s is crash-looping (restarted %d times while waiting)%s",
+				target.Label, p.restarts-baseline, o.lastLogs(ctx, target.Container))
+		}
+
+		now := o.clock.Now()
+		if !now.Before(deadline) {
 			return fmt.Errorf("bootstrap: timed out after %s waiting for %s; inspect it with: docker logs %s",
 				target.Timeout, target.Label, target.Container)
+		}
+		if !now.Before(nextStatus) {
+			o.logf("  waiting for %s: %s, %ds", target.Label, orPending(p.detail), int(now.Sub(started).Seconds()))
+			nextStatus = now.Add(statusInterval)
 		}
 		if err := o.clock.Sleep(ctx, pollInterval); err != nil {
 			return err
@@ -76,40 +112,72 @@ func (o *Orchestrator) waitHealthy(ctx context.Context, target HealthTarget) err
 	}
 }
 
+// lastLogs returns the container's last log lines as an error suffix, or a
+// hint to read them when they cannot be fetched.
+func (o *Orchestrator) lastLogs(ctx context.Context, container string) string {
+	res, err := o.runner.Run(ctx, runner.Command{
+		Name: "docker", Args: []string{"logs", "--tail", strconv.Itoa(crashLogLines), container},
+	})
+	if err != nil || res.ExitCode != 0 {
+		return "; inspect it with: docker logs " + container
+	}
+	logs := strings.TrimSpace(res.Stdout + "\n" + res.Stderr)
+	return fmt.Sprintf("; its last log lines:\n%s", logs)
+}
+
+// orPending names an empty state, which Docker reports while it settles.
+func orPending(detail string) string {
+	if detail == "" {
+		return "not started yet"
+	}
+	return detail
+}
+
 // probe reports the current state of a container.
-func (o *Orchestrator) probe(ctx context.Context, container string) (healthState, string, error) {
+func (o *Orchestrator) probe(ctx context.Context, container string) (probeResult, error) {
 	res, err := o.runner.Run(ctx, runner.Command{
 		Name: "docker",
 		Args: []string{
 			"inspect", "--format",
-			"{{.State.Status}}|{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}",
+			"{{.State.Status}}|{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}|{{.RestartCount}}",
 			container,
 		},
 	})
 	if err != nil {
-		return healthPending, "", fmt.Errorf("bootstrap: inspect %s: %w", container, err)
+		return probeResult{}, fmt.Errorf("bootstrap: inspect %s: %w", container, err)
 	}
 	// A container that has not been created yet is simply not ready.
 	if res.ExitCode != 0 {
-		return healthPending, "", nil
+		return probeResult{state: healthPending}, nil
 	}
 
-	status, health, _ := strings.Cut(strings.TrimSpace(res.Stdout), "|")
+	parts := strings.Split(strings.TrimSpace(res.Stdout), "|")
+	for len(parts) < 3 {
+		parts = append(parts, "")
+	}
+	status, health := parts[0], parts[1]
+	out := probeResult{}
+	// A missing count (an older format, a test double) means no restart.
+	if n, err := strconv.Atoi(parts[2]); err == nil {
+		out.restarts = n
+	}
 
 	switch status {
 	case "exited", "dead":
-		return healthFailed, "container " + status, nil
+		out.state, out.detail = healthFailed, "container "+status
 	case "running":
 		switch health {
 		case "healthy", "none":
-			return healthReady, "", nil
+			out.state = healthReady
 		case "unhealthy":
-			return healthFailed, "healthcheck reported unhealthy", nil
+			out.state, out.detail = healthFailed, "healthcheck reported unhealthy"
 		default:
 			// "starting", or an empty value while Docker settles.
-			return healthPending, health, nil
+			out.state, out.detail = healthPending, health
 		}
 	default:
-		return healthPending, status, nil
+		// "created", "restarting": still pending, but restarts are counted.
+		out.state, out.detail = healthPending, status
 	}
+	return out, nil
 }

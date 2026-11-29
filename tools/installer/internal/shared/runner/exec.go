@@ -38,7 +38,14 @@ func (r *ExecRunner) Run(ctx context.Context, cmd Command) (Result, error) {
 	default:
 		proc.Stdout = &stdout
 	}
-	proc.Stderr = &stderr
+	switch {
+	case cmd.Stderr != nil && cmd.StreamOnly:
+		proc.Stderr = cmd.Stderr
+	case cmd.Stderr != nil:
+		proc.Stderr = io.MultiWriter(&stderr, cmd.Stderr)
+	default:
+		proc.Stderr = &stderr
+	}
 
 	err := proc.Run()
 	res := Result{
