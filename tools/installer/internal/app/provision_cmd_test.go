@@ -130,7 +130,13 @@ func zitadelStub(t *testing.T, policy *loginPolicyStub) http.Handler {
 				cfg["clientId"] = "grafana-client"
 				cfg["clientSecret"] = "grafana-secret"
 			}
+			if body.OIDC["applicationType"] == "OIDC_APP_TYPE_NATIVE" {
+				cfg["clientId"] = "native-client"
+			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"applicationId": "app-1", "oidcConfiguration": cfg})
+		case r.URL.Path == "/admin/v1/settings/oidc":
+			// Token lifetimes (#896): report Zitadel's defaults, accept the update.
+			_ = json.NewEncoder(w).Encode(map[string]any{"settings": map[string]any{"accessTokenLifetime": "43200s"}})
 		default:
 			t.Fatalf("unexpected request: %s %s", r.Method, r.URL.Path)
 		}
@@ -165,6 +171,9 @@ func TestRunProvision_Succeeds(t *testing.T) {
 	}
 	if vars["OTEL_ENABLED"] != "true" {
 		t.Errorf("OTEL_ENABLED = %q, want --telemetry to persist true", vars["OTEL_ENABLED"])
+	}
+	if vars["ALFHEIM_NATIVE_CLIENT_ID"] != "native-client" || !strings.Contains(stdout.String(), "ALFHEIM_NATIVE_CLIENT_ID=native-client") {
+		t.Errorf("native client id: .env %q, stdout %q", vars["ALFHEIM_NATIVE_CLIENT_ID"], stdout.String())
 	}
 	if policy.registrationOpen() {
 		t.Error("self-registration is still enabled after RunProvision")

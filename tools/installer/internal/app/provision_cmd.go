@@ -200,6 +200,7 @@ func RunProvision(args []string, stdout, stderr io.Writer) int {
 	}
 
 	fmt.Fprintln(stdout, "Zitadel OIDC clients are provisioned.")
+	printNativeClient(stdout, result.NativeClientID)
 	if in.Telemetry {
 		fmt.Fprintf(stdout, "  GRAFANA_OIDC_CLIENT_ID=%s\n", result.GrafanaClientID)
 	} else {

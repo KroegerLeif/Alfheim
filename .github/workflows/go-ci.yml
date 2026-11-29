@@ -62,6 +62,17 @@ jobs:
           working-directory: ${{ matrix.service }}
           args: --enable-only revive
 
+      # Committed OpenAPI contract (ADR 0011): regenerate and fail on drift.
+      # The apispec tests catch the same drift; this step names the fix.
+      - name: Check OpenAPI Spec Drift
+        if: hashFiles(format('{0}/api/openapi.yaml', matrix.service)) != ''
+        run: |
+          make openapi
+          git diff --exit-code -- api/openapi.yaml || {
+            echo "::error::api/openapi.yaml is out of date; run 'make openapi' in ${{ matrix.service }}"
+            exit 1
+          }
+
       # Tests with the race detector and the module's coverage gate (#813).
       # The gates live in scripts/check-go-coverage.sh, shared with verify.sh.
       - name: Run Go Tests with Race Detector & Enforce Coverage Gate

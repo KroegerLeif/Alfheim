@@ -50,6 +50,7 @@ Modules: `apps/chat/backend`, `core/dashboard/backend`, `core/household/backend`
   | `tools/installer` (`-coverpkg=./internal/...`) | 80 % |
 
   The service gates are the coverage measured when they were introduced, rounded down. Raise a gate when coverage grows; never lower one to make a change pass.
+- The committed OpenAPI specs of household, dashboard and chat must match `make openapi`: each module's `internal/apispec` tests fail on drift, and `go-ci` regenerates and runs `git diff --exit-code` ([API contract](./api.md#drift-and-contract-tests)).
 - `tools/installer` also cross-compiles for linux/amd64 and linux/arm64 in CI.
 - Tests mock external dependencies (OIDC JWKS, VictoriaLogs, VictoriaMetrics).
 

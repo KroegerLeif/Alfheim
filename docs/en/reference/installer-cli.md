@@ -257,10 +257,10 @@ TOKEN=$(alfheim-setup zitadel-token --env-file /opt/alfheim/.env)
 | Phase | Services | Waits for |
 | :--- | :--- | :--- |
 | 1 — Edge & Identity | `postgres-core`, `caddy`, `zitadel` | `alfheim_postgres_core` (120 s), `alfheim_caddy` (90 s), `alfheim_zitadel` (300 s) |
-| 2 — Zitadel provisioning | — | Reconciles the `Alfheim` project, the web client and, when `OTEL_ENABLED=true`, the Grafana client via the Management API and writes their IDs to `.env`; turns self-registration off and reconciles the configured social login providers and the SMTP e-mail provider |
+| 2 — Zitadel provisioning | — | Reconciles the `Alfheim` project, the web client, the native app client and, when `OTEL_ENABLED=true`, the Grafana client via the Management API and writes their IDs to `.env`; turns self-registration off and reconciles the configured social login providers and the SMTP e-mail provider |
 | 3 — Core & Application Stack | all remaining services of the Lean Core and the enabled apps (`COMPOSE_PROFILES`) | `dashboard-backend` (240 s), `dashboard-frontend` (180 s) |
 
-During provisioning, the installer creates the Zitadel project "Alfheim" and one client shared by the dashboard and every app frontend. It creates the Grafana client only when telemetry is on (`OTEL_ENABLED=true` in `.env`; a fresh install starts with it off). It writes the client IDs to `.env`.
+During provisioning, the installer creates the Zitadel project "Alfheim" and one client shared by the dashboard and every app frontend. It creates the Grafana client only when telemetry is on (`OTEL_ENABLED=true` in `.env`; a fresh install starts with it off). It also reconciles **Alfheim Native**, the public client of the native apps (redirect `alfheim://oauth/callback`), prints its id and sets the instance token lifetimes (access and ID tokens 1 hour, refresh tokens 30 days idle, 90 days absolute); see [native clients](../explanation/authentication-security.md#native-clients). It writes the client IDs to `.env`. On an existing installation a failure of the native client or the lifetimes is a warning, so the run still finishes.
 
 ### Zitadel credential
 
@@ -290,7 +290,7 @@ Provisioning uses Zitadel's v2 services wherever Zitadel 4 offers a write API (#
 | Operator role grant | `zitadel.authorization.v2.AuthorizationService`: `ListAuthorizations`, `CreateAuthorization`, `UpdateAuthorization`; user lookup with `zitadel.user.v2.UserService/ListUsers` |
 | Machine key rotation | `zitadel.user.v2.UserService`: `GetUserByID`, `AddKey`, `ListKeys`, `RemoveKey`, `ListPersonalAccessTokens`, `RemovePersonalAccessToken`; the token's user from the OIDC userinfo endpoint |
 
-Three areas stay on v1 because Zitadel 4 (checked against v4.20.3) has no v2 write API for them: the login policy (`/admin/v1/policies/login`, `/management/v1/policies/login` and their `/idps` links), identity provider templates (`/admin/v1/idps/...`) and SMTP providers (`/admin/v1/email/...`). They move when Zitadel ships the replacements. Operator-visible behaviour did not change.
+Four areas stay on v1 because Zitadel 4 (checked against v4.20.3) has no v2 write API for them: the login policy (`/admin/v1/policies/login`, `/management/v1/policies/login` and their `/idps` links), identity provider templates (`/admin/v1/idps/...`), SMTP providers (`/admin/v1/email/...`) and the OIDC token lifetimes (`/admin/v1/settings/oidc`). They move when Zitadel ships the replacements. Operator-visible behaviour did not change.
 
 ### E-mail (SMTP)
 
