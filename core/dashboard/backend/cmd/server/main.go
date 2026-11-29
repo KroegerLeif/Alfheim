@@ -222,6 +222,7 @@ func buildRouter(log *slog.Logger, dbClient *db.Client, ready health.Check, jwtM
 	householdMw := household.RequireHousehold(membership, log)
 	launchersHandler.RegisterRoutes(r, authMw, householdMw)
 	integ.register(r, authMw, householdMw)
+	newKioskHandler(integ, healthService, log).RegisterRoutes(r, authMw, householdMw)
 
 	return r
 }

@@ -1,9 +1,12 @@
 package homeassistant
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
+
+	"github.com/google/uuid"
 
 	"alfheim/dashboard/internal/features/plugins"
 )
@@ -44,34 +47,46 @@ func (h *MemberHandler) Status(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	inst, err := h.access.Instance(r.Context(), hc.HouseholdID, Type)
-	switch {
-	case errors.Is(err, plugins.ErrNotConfigured):
-		writeJSON(w, http.StatusOK, StatusResponse{})
-		return
-	case errors.Is(err, plugins.ErrEncryptionUnavailable), errors.Is(err, plugins.ErrKeyMismatch):
-		// Unreadable credentials make the proxy unusable, not the request invalid.
-		enabled, enErr := h.access.IsEnabled(r.Context(), hc.HouseholdID, Type)
-		if enErr != nil {
-			writePluginErr(w, enErr, h.log)
-			return
-		}
-		writeJSON(w, http.StatusOK, StatusResponse{Enabled: enabled})
-		return
-	case err != nil:
-		writePluginErr(w, err, h.log)
-		return
-	}
-	settings, err := decodeSettings(inst.Config)
+	status, err := h.status(r.Context(), hc.HouseholdID)
 	if err != nil {
 		writePluginErr(w, err, h.log)
 		return
 	}
-	writeJSON(w, http.StatusOK, StatusResponse{
+	writeJSON(w, http.StatusOK, status)
+}
+
+// Snapshot returns the plugin status and, when the plugin is enabled, the
+// pinned entity states of a household; the kiosk summary reads it (#964).
+func (h *MemberHandler) Snapshot(ctx context.Context, householdID uuid.UUID) (StatusResponse, []EntityState, error) {
+	status, err := h.status(ctx, householdID)
+	if err != nil || !status.Enabled {
+		return status, nil, err
+	}
+	items, err := h.states.Pinned(ctx, householdID)
+	return status, items, err
+}
+
+func (h *MemberHandler) status(ctx context.Context, householdID uuid.UUID) (StatusResponse, error) {
+	inst, err := h.access.Instance(ctx, householdID, Type)
+	switch {
+	case errors.Is(err, plugins.ErrNotConfigured):
+		return StatusResponse{}, nil
+	case errors.Is(err, plugins.ErrEncryptionUnavailable), errors.Is(err, plugins.ErrKeyMismatch):
+		// Unreadable credentials make the proxy unusable, not the request invalid.
+		enabled, enErr := h.access.IsEnabled(ctx, householdID, Type)
+		return StatusResponse{Enabled: enabled}, enErr
+	case err != nil:
+		return StatusResponse{}, err
+	}
+	settings, err := decodeSettings(inst.Config)
+	if err != nil {
+		return StatusResponse{}, err
+	}
+	return StatusResponse{
 		Enabled:      inst.Enabled,
 		MCPAvailable: inst.Enabled && inst.Credentials[CredentialToken] != "",
 		AllowControl: settings.AllowControl,
-	})
+	}, nil
 }
 
 // States answers the pinned entity states of the household.

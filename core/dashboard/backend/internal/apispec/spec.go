@@ -24,13 +24,14 @@ func Document() *openapi.Document {
 	d := openapi.New(openapi.Info{
 		Title:   "Alfheim dashboard API",
 		Version: Version,
-		Description: "App tiles, household launchers, integration plugins and the media and Home Assistant " +
-			"read models. Household-scoped routes need X-Household-ID; membership is confirmed per request.",
+		Description: "App tiles, household launchers, integration plugins, the media and Home Assistant " +
+			"read models and the kiosk summary. Household-scoped routes need X-Household-ID; membership is confirmed per request.",
 	}, openapi.ErrorEnvelope{})
 	d.AddErrorResponse(legacyError, "Legacy error body, replaced by the envelope in #893", openapi.LegacyError{})
 	d.Add(appOperations()...)
 	d.Add(householdOperations()...)
 	d.Add(integrationOperations()...)
+	d.Add(kioskOperations()...)
 	return d
 }
 
