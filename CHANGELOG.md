@@ -43,6 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Bring `@alfheim/shared` back above its 90 % branch coverage threshold with new tests for the OIDC flow, `useOidcAuth`, `AuthGuard` and `ThemeContext` (#609).
 - Stop rendering the shared sidebar, media-query hook, language provider, address autocomplete, map viewer and ALFI chat widget through extra effect passes; the sidebar collapse state now stays in sync across every sidebar and tab (#637).
 - Render dashboard launcher icons through a static `LauncherIcon` component so the frontend lint gate no longer reports components created during render (#956).
+- Enforce the chores unique indexes `uq_chore_template_name_per_home` and `uq_chore_instance_template_per_date` in the database: both were declared without a table and never created. Migration 0003 renames duplicate template names to `<name> (<id prefix>)`, turns duplicate scheduled instances with a completion into one-off instances, removes the remaining pending duplicates, and creates the indexes; the instance index is partial and skips one-off instances (#987).
 
 ### Security
 - Sign release attestations with `actions/attest` instead of the deprecated `actions/attest-sbom` and `actions/attest-build-provenance`, and retry each attestation up to three times so a transient Sigstore error no longer fails a release half-published (#950).
