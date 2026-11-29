@@ -272,6 +272,8 @@ func TestDefaultProvisioner_Provision_MigratesFirstInstancePAT(t *testing.T) {
 				_ = json.NewEncoder(w).Encode(map[string]any{
 					"applicationId": "app-1", "oidcConfiguration": map[string]any{"clientId": "client-1"},
 				})
+			case r.URL.Path == "/admin/v1/settings/oidc":
+				_ = json.NewEncoder(w).Encode(map[string]any{"settings": map[string]any{}})
 			default:
 				t.Errorf("unexpected request: %s", r.URL.Path)
 			}
@@ -317,8 +319,9 @@ func TestDefaultProvisioner_Provision_MigratesFirstInstancePAT(t *testing.T) {
 			t.Errorf("devMode = %v, want false for a secure install", dm)
 		}
 	}
+	// The native app's custom scheme (#896) is the only non-web redirect.
 	for _, u := range redirects {
-		if !strings.HasPrefix(u, "https://") {
+		if !strings.HasPrefix(u, "https://") && u != "alfheim://oauth/callback" {
 			t.Errorf("redirect URI %q, want HTTPS", u)
 		}
 	}

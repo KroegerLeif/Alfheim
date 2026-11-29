@@ -473,6 +473,7 @@ var provisionedEnvKeys = []string{
 	"ZITADEL_PROJECT_ID",
 	"OIDC_AUDIENCE",
 	"ALFHEIM_WEB_CLIENT_ID",
+	provisioning.NativeClientIDEnvKey,
 	"GRAFANA_OIDC_CLIENT_ID",
 	"GRAFANA_OIDC_CLIENT_SECRET",
 	provisioning.IntegrationsPrincipalEnvKey,
@@ -622,6 +623,7 @@ func provisionZitadel(
 		return nil, fmt.Errorf("alfheim-setup: write provisioned credentials to .env: %w", err)
 	}
 	fmt.Fprintln(stdout, "Zitadel OIDC clients are provisioned.")
+	printNativeClient(stdout, result.NativeClientID)
 	printSocialLogin(stdout, result.IDPs)
 	printSMTP(stdout, result.SMTP)
 	printWarnings(stdout, result.Warnings)

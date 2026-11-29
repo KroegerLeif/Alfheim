@@ -14,12 +14,13 @@ import (
 // POST /<package>.<Service>/<Method> with a JSON body, which Zitadel serves
 // on the same port as the REST gateway.
 //
-// Three areas still use v1 because Zitadel 4 has no v2 write API for them
+// Four areas still use v1 because Zitadel 4 has no v2 write API for them
 // (checked against v4.20.3; reference: docs/en/reference/installer-cli.md):
 //   - login policy (registration, external login, linked providers):
 //     settings.v2 only reads login settings;
 //   - identity provider templates (Google, Apple): idp.v2 only reads them;
-//   - SMTP e-mail providers: no v2 service exists yet.
+//   - SMTP e-mail providers: no v2 service exists yet;
+//   - OIDC token lifetimes (Admin API settings/oidc, #896).
 const (
 	projectService       = "/zitadel.project.v2.ProjectService/"
 	applicationService   = "/zitadel.application.v2.ApplicationService/"

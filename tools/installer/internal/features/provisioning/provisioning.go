@@ -26,6 +26,10 @@ const (
 	// AppTypeConfidentialWeb is a server-side confidential client with a
 	// client secret: appType WEB, authMethodType BASIC. Used for Grafana.
 	AppTypeConfidentialWeb
+	// AppTypeNative is a public client for installed apps (ADR 0011, #896):
+	// appType NATIVE, authMethodType NONE, PKCE through the system browser
+	// and a custom-scheme redirect URI.
+	AppTypeNative
 )
 
 // AppSpec declares the OIDC application Provision should reconcile.
@@ -89,6 +93,9 @@ type Client interface {
 	// EnsureMachineUser reconciles a machine user with client credentials
 	// (JWT access tokens) and returns its id and credentials.
 	EnsureMachineUser(ctx context.Context, spec MachineUserSpec) (MachineCredentials, error)
+	// EnsureTokenLifetimes sets the instance's token and refresh token
+	// lifetimes, so they never depend on Zitadel's defaults.
+	EnsureTokenLifetimes(ctx context.Context, want TokenLifetimes) error
 }
 
 // OperatorRoleKey is the Zitadel project role compose.prod.yaml's Grafana
@@ -117,6 +124,11 @@ type Input struct {
 	// GrafanaApp is the confidential client used for Grafana's generic OAuth
 	// integration.
 	GrafanaApp AppSpec
+	// NativeApp is the public client of the native iPadOS, iOS and Android
+	// apps (#896). A spec without a name skips it.
+	NativeApp AppSpec
+	// Tokens are the instance token lifetimes; a zero value skips them.
+	Tokens TokenLifetimes
 	// Telemetry reports whether the optional observability stack runs
 	// (OTEL_ENABLED). Without it Grafana is not deployed, so its client is
 	// neither created nor touched; a later run with Telemetry set creates it.
@@ -145,6 +157,9 @@ type Input struct {
 type Result struct {
 	ProjectID   string
 	WebClientID string
+	// NativeClientID is the native app's client id; empty when it could not
+	// be reconciled on an existing installation.
+	NativeClientID string
 	// GrafanaClientID and GrafanaSecret are empty when Input.Telemetry is
 	// false; callers then keep whatever .env already holds.
 	GrafanaClientID string
@@ -199,6 +214,17 @@ func Provision(ctx context.Context, c Client, in Input, existing map[string]stri
 		return Result{}, fmt.Errorf("provisioning: ensure app %q: %w", webSpec.Name, err)
 	}
 
+	// The native app follows the policy of the optional steps below: fatal on
+	// a fresh install, a warning on an existing one.
+	var warnings []string
+	native, err := ensureNativeApp(ctx, c, projectID, in.NativeApp, existing)
+	if err != nil {
+		if !isExistingInstall(existing) {
+			return Result{}, err
+		}
+		warnings = append(warnings, NativeAppWarning(err))
+	}
+
 	var grafanaCreds Credentials
 	if in.Telemetry {
 		grafanaCreds, err = ensureGrafanaApp(ctx, c, projectID, in.GrafanaApp, existing)
@@ -214,7 +240,6 @@ func Provision(ctx context.Context, c Client, in Input, existing map[string]stri
 	// On a fresh install a failure aborts. On an existing installation it
 	// must never brick the update (the bootstrap PAT may lack the rights),
 	// so it becomes a warning with the manual steps instead.
-	var warnings []string
 	if err := c.EnsureRegistrationDisabled(ctx); err != nil {
 		if !isExistingInstall(existing) {
 			return Result{}, fmt.Errorf("provisioning: disable self-registration: %w", err)
@@ -261,6 +286,15 @@ func Provision(ctx context.Context, c Client, in Input, existing map[string]stri
 		warnings = append(warnings, IntegrationsWarning(err))
 	}
 
+	if in.Tokens != (TokenLifetimes{}) {
+		if err := c.EnsureTokenLifetimes(ctx, in.Tokens); err != nil {
+			if !isExistingInstall(existing) {
+				return Result{}, fmt.Errorf("provisioning: token lifetimes: %w", err)
+			}
+			warnings = append(warnings, TokenLifetimesWarning(err))
+		}
+	}
+
 	return Result{
 		Integrations:    integrations,
 		SMTP:            mail,
@@ -268,6 +302,7 @@ func Provision(ctx context.Context, c Client, in Input, existing map[string]stri
 		Warnings:        warnings,
 		ProjectID:       projectID,
 		WebClientID:     webCreds.ClientID,
+		NativeClientID:  native,
 		GrafanaClientID: grafanaCreds.ClientID,
 		GrafanaSecret:   grafanaCreds.ClientSecret,
 	}, nil
@@ -299,6 +334,9 @@ func (r Result) EnvUpdates() map[string]string {
 		"ZITADEL_PROJECT_ID":    r.ProjectID,
 		"OIDC_AUDIENCE":         r.ProjectID,
 		"ALFHEIM_WEB_CLIENT_ID": r.WebClientID,
+	}
+	if r.NativeClientID != "" {
+		out[NativeClientIDEnvKey] = r.NativeClientID
 	}
 	if r.GrafanaClientID != "" {
 		out["GRAFANA_OIDC_CLIENT_ID"] = r.GrafanaClientID
@@ -367,6 +405,8 @@ func BuildInput(projectName, baseURL string, devMode bool, appSlugs []string) In
 			PostLogoutRedirectURIs: []string{baseURL + "/grafana/login"},
 			DevMode:                devMode,
 		},
+		NativeApp: NativeAppSpec(devMode),
+		Tokens:    DefaultTokenLifetimes,
 	}
 }
 

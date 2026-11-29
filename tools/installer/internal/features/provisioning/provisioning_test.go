@@ -27,6 +27,17 @@ type fakeClient struct {
 	// machineErr fails EnsureMachineUser; machineSpecs records its calls.
 	machineErr   error
 	machineSpecs []MachineUserSpec
+	// appErr fails EnsureOIDCApp for the named application only.
+	appErr map[string]error
+	// tokensErr fails EnsureTokenLifetimes; tokens records the last call.
+	tokensErr error
+	tokens    TokenLifetimes
+}
+
+func (f *fakeClient) EnsureTokenLifetimes(_ context.Context, want TokenLifetimes) error {
+	f.calls = append(f.calls, "EnsureTokenLifetimes")
+	f.tokens = want
+	return f.tokensErr
 }
 
 func newFakeClient() *fakeClient {
@@ -53,6 +64,9 @@ func (f *fakeClient) EnsureOIDCApp(_ context.Context, projectID string, spec App
 	if f.failNext != nil {
 		err := f.failNext
 		f.failNext = nil
+		return Credentials{}, err
+	}
+	if err := f.appErr[spec.Name]; err != nil {
 		return Credentials{}, err
 	}
 	if creds, ok := f.apps[spec.Name]; ok {

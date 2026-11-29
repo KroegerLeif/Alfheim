@@ -260,8 +260,12 @@ func (c *HTTPClient) EnsureProject(ctx context.Context, name string) (string, er
 func oidcConfigBody(spec AppSpec) map[string]any {
 	appType := "OIDC_APP_TYPE_WEB"
 	authMethod := "OIDC_AUTH_METHOD_TYPE_BASIC"
-	if spec.Type == AppTypePublicPKCE {
+	switch spec.Type {
+	case AppTypePublicPKCE:
 		appType = "OIDC_APP_TYPE_USER_AGENT"
+		authMethod = "OIDC_AUTH_METHOD_TYPE_NONE"
+	case AppTypeNative:
+		appType = "OIDC_APP_TYPE_NATIVE"
 		authMethod = "OIDC_AUTH_METHOD_TYPE_NONE"
 	}
 	return map[string]any{
@@ -355,7 +359,7 @@ func (c *HTTPClient) EnsureOIDCApp(ctx context.Context, projectID string, spec A
 		return Credentials{}, err
 	}
 
-	if spec.Type == AppTypePublicPKCE {
+	if spec.Type != AppTypeConfidentialWeb {
 		// A public client has no secret to manage.
 		return Credentials{ClientID: clientID}, nil
 	}

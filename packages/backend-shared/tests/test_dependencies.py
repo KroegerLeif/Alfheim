@@ -160,3 +160,25 @@ def test_discovery_failure_detail_is_generic(monkeypatch):
         oidc_discovery.get_jwks_uri("http://127.0.0.1:1")
     assert exc.value.status_code == 401
     assert exc.value.detail == "Unable to discover OIDC JWKS configuration"
+
+
+NATIVE_CLIENT_ID = "native-client-1"
+
+
+def test_native_client_token_with_project_audience_is_accepted(monkeypatch):
+    """The native app's tokens (#896) carry the project id in aud and the native client in azp."""
+    private, jwk = _make_key("k1")
+    FakeJWKS(monkeypatch, jwk)
+    token = _sign(private, "k1", aud=[NATIVE_CLIENT_ID, AUDIENCE], azp=NATIVE_CLIENT_ID)
+    claims = decode_oidc_token(token, _settings())
+    assert claims["azp"] == NATIVE_CLIENT_ID
+
+
+def test_native_client_token_with_foreign_audience_is_rejected(monkeypatch):
+    """A token of the same client id issued for another project is rejected."""
+    private, jwk = _make_key("k1")
+    FakeJWKS(monkeypatch, jwk)
+    token = _sign(private, "k1", aud=[NATIVE_CLIENT_ID, "other-project"], azp=NATIVE_CLIENT_ID)
+    with pytest.raises(HTTPException) as exc:
+        decode_oidc_token(token, _settings())
+    assert exc.value.status_code == 401
