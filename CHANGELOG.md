@@ -13,6 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
      Use only Added, Changed, Deprecated, Removed, Fixed and Security, each at most once.
      A release moves these entries under a new version heading and adds its compare link. -->
 
+---
+
+## [v0.6.0] - 2026-11-29
+
+Release from the v0.6.0 milestone (32 issues): the dashboard gains a typed plugin framework with encrypted household-scoped credentials, household-managed app launchers and household-bound service principals, on which the Home Assistant plugin (pinned entity states, an MCP proxy for ALFI, signed webhooks that create one-off chores), the Jellyfin and Navidrome "Now playing" plugins and the ALFI assistant card are built. The household, dashboard and chat backends publish committed OpenAPI 3.1 specs with a drift gate, Zitadel provisions a native PKCE application for the coming mobile clients, and the new `/kiosk` view turns an iPad into a touch-first household control center. `alfheim-setup` gains a preflight stage, atomic writes with a rollback hint, install progress, an end-to-end CI job and macOS support with `darwin` builds. Zitadel access and ID tokens now live 1 hour instead of 12, so clients refresh more often.
+
 ### Added
 - ADR 0010 records the integration architecture: launchers stay UI-only links, typed plugins live in the dashboard backend with encrypted household-scoped credentials, `netguard` with `INTEGRATIONS_ALLOWED_HOSTS`, an MCP proxy for ALFI, HMAC-signed webhooks and a household-bound service principal (#953).
 - ADR 0011 records the headless API contract for native clients: committed OpenAPI 3.1 specs with a CI drift gate, one error envelope and page shape, canonical `/api/v1/<app>` paths, additive versioning with a deprecation window, PKCE through the system browser with a native Zitadel application, clients under `clients/` and LAN TLS through DNS-01 (#891).
@@ -28,7 +34,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Provision a native Zitadel application **Alfheim Native** for the iPadOS, iOS and Android apps: public PKCE client with the redirect `alfheim://oauth/callback`, its id written to `ALFHEIM_NATIVE_CLIENT_ID` and printed after provisioning; backends accept its tokens through the existing project audience check (#896).
 - Add the kiosk summary `GET /api/v1/kiosk/summary` to the dashboard: members, today's chores, pinned Home Assistant entities, now playing and app health in one request, each section with `ok`, `unavailable`, `disabled` or `not_installed`, a 1.5 s timeout per source, and `ETag` with `304` for polling clients (#964).
 - Add the iPad kiosk view at `/kiosk`: a full-screen, touch-first control center that polls the summary every 15 s, keeps the screen on with the Screen Wake Lock API, completes and claims chores, toggles playback, and installs to the home screen with its own manifest starting at the kiosk (#965).
-
 - Add a preflight stage to `alfheim-setup`: before anything is written it checks the bind-mounted files of the profiles that will start, `docker compose config` with the rendered `.env`, the `linux/<arch>` image of every enabled service, free space on the Docker data root and the DNS token, and reports every failure in one run (#446).
 - Print the files a failed install wrote and one command that resets them, restoring the backed-up `.env` and Caddyfile of an existing installation (#451).
 - Show install progress: `[n/N]` stage headers, one line per pulled image, a status line every 15 s while waiting for a container, and an immediate failure with the last log lines when a container restarts 3 times (#455).
@@ -511,7 +516,8 @@ Never tagged in git, so there is no compare link.
 - VictoriaStack observability pipeline (Vector, OTel Collector, VictoriaMetrics, VictoriaLogs, Grafana).
 - Automated staged cluster boot orchestrator (`scripts/up.sh`) and verification suite (`scripts/verify.sh`).
 
-[Unreleased]: https://github.com/KroegerLeif/Alfheim/compare/v0.5.0...dev
+[Unreleased]: https://github.com/KroegerLeif/Alfheim/compare/v0.6.0...dev
+[v0.6.0]: https://github.com/KroegerLeif/Alfheim/compare/v0.5.0...v0.6.0
 [v0.5.0]: https://github.com/KroegerLeif/Alfheim/compare/v0.4.0...v0.5.0
 [v0.4.0]: https://github.com/KroegerLeif/Alfheim/compare/v0.3.1...v0.4.0
 [v0.3.1]: https://github.com/KroegerLeif/Alfheim/compare/v0.3.0...v0.3.1
