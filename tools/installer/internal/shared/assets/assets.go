@@ -52,10 +52,11 @@ var GeneratedAssets = []Asset{
 }
 
 // BinaryAssetName renders the release asset name for the alfheim-setup
-// binary built for a given GOARCH, matching install.sh's ASSET variable and
-// release.yml's `-o "alfheim-setup_linux_${{ matrix.goarch }}"` build step.
-func BinaryAssetName(arch string) string {
-	return "alfheim-setup_linux_" + arch
+// binary built for a given GOOS and GOARCH, matching install.sh's ASSET
+// variable and release.yml's `-o "alfheim-setup_${{ matrix.goos }}_${{
+// matrix.goarch }}"` build step (linux and darwin, amd64 and arm64).
+func BinaryAssetName(goos, arch string) string {
+	return "alfheim-setup_" + goos + "_" + arch
 }
 
 // SHA256SUMSName is the checksum manifest every release publishes, listing

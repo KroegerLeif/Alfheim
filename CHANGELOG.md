@@ -29,7 +29,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add the kiosk summary `GET /api/v1/kiosk/summary` to the dashboard: members, today's chores, pinned Home Assistant entities, now playing and app health in one request, each section with `ok`, `unavailable`, `disabled` or `not_installed`, a 1.5 s timeout per source, and `ETag` with `304` for polling clients (#964).
 - Add the iPad kiosk view at `/kiosk`: a full-screen, touch-first control center that polls the summary every 15 s, keeps the screen on with the Screen Wake Lock API, completes and claims chores, toggles playback, and installs to the home screen with its own manifest starting at the kiosk (#965).
 
+- Add a preflight stage to `alfheim-setup`: before anything is written it checks the bind-mounted files of the profiles that will start, `docker compose config` with the rendered `.env`, the `linux/<arch>` image of every enabled service, free space on the Docker data root and the DNS token, and reports every failure in one run (#446).
+- Print the files a failed install wrote and one command that resets them, restoring the backed-up `.env` and Caddyfile of an existing installation (#451).
+- Show install progress: `[n/N]` stage headers, one line per pulled image, a status line every 15 s while waiting for a container, and an immediate failure with the last log lines when a container restarts 3 times (#455).
+- Install on macOS with Docker Desktop or OrbStack through the same `install.sh` command, and publish `alfheim-setup` for `darwin/amd64` and `darwin/arm64` with signed checksums (#448).
+- Run an installer end-to-end CI job: `install.sh` with assets built from the branch, a Lean Core install, a re-run over a root without the completion marker, and `apps enable chores` with a check of its route; installer and `install.sh` changes now trigger the smoke tests (#444).
+
 ### Changed
+- Write `.env` and the Caddyfile into the installation root only after the preflight passes; they are rendered into a temporary directory first, and existing copies are backed up to `.alfheim-backups/` (#451).
+- Test `compose.prod.yaml` in `scripts/test-prod-startup.sh` against the `.env` that `alfheim-setup --dry-run` renders, for the Lean Core and for every app, failing on any unset variable or variable used before it is assigned; `scripts/init-env.sh` is now documented as development only (#445).
 - Move the household middleware, API key encryption and outbound host guard from the chat backend into `packages/go-shared` (`household`, `crypto`, `netguard`) and add `RequireHouseholdRole` for write endpoints (#954).
 - Redesign the landing page around the Lean Core and its hardware tiers, Core and Optional modules with their `alfheim-setup apps enable` command, the planned launchers and typed plugins, and a roadmap linking the v0.6.0 and v0.7.0 milestones (#952).
 - Lint every frontend and `@alfheim/shared` with one shared ESLint flat config (`defineAlfheimEslintConfig()` from `@alfheim/shared/eslint-preset`); `./scripts/verify.sh --frontend` and `ci-required` now fail on any ESLint error (#637).
@@ -43,7 +51,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Bring `@alfheim/shared` back above its 90 % branch coverage threshold with new tests for the OIDC flow, `useOidcAuth`, `AuthGuard` and `ThemeContext` (#609).
 - Stop rendering the shared sidebar, media-query hook, language provider, address autocomplete, map viewer and ALFI chat widget through extra effect passes; the sidebar collapse state now stays in sync across every sidebar and tab (#637).
 - Render dashboard launcher icons through a static `LauncherIcon` component so the frontend lint gate no longer reports components created during render (#956).
+- Stop `install.sh` from aborting when `/dev/tty` exists but cannot be opened (CI runners), and from re-downloading itself when run from a file (#444).
 - Enforce the chores unique indexes `uq_chore_template_name_per_home` and `uq_chore_instance_template_per_date` in the database: both were declared without a table and never created. Migration 0003 renames duplicate template names to `<name> (<id prefix>)`, turns duplicate scheduled instances with a completion into one-off instances, removes the remaining pending duplicates, and creates the indexes; the instance index is partial and skips one-off instances (#987).
+- Let `alfheim-setup` read Zitadel's OIDC settings again when it sets the token lifetimes: the response carries a nested `details` object that made every fresh install stop at provisioning (#896).
 
 ### Security
 - Sign release attestations with `actions/attest` instead of the deprecated `actions/attest-sbom` and `actions/attest-build-provenance`, and retry each attestation up to three times so a transient Sigstore error no longer fails a release half-published (#950).

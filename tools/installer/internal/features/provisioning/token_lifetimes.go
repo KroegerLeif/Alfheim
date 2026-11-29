@@ -20,8 +20,10 @@ func (c *HTTPClient) EnsureTokenLifetimes(ctx context.Context, want TokenLifetim
 	if err != nil {
 		return err
 	}
+	// Settings also carries a "details" object (sequence, change date), so
+	// the values are decoded loosely and only the duration strings compared.
 	var current struct {
-		Settings map[string]string `json:"settings"`
+		Settings map[string]any `json:"settings"`
 	}
 	if err := json.Unmarshal(raw, &current); err != nil {
 		return fmt.Errorf("provisioning: decode oidc settings: %w", err)

@@ -22,7 +22,7 @@ func (o *Orchestrator) StartServices(ctx context.Context, services []string) err
 		return errNoServices
 	}
 	o.logf("Starting %v", services)
-	if err := o.compose(ctx, append([]string{"pull"}, services...)); err != nil {
+	if err := o.pull(ctx, services); err != nil {
 		return fmt.Errorf("bootstrap: pull images for %v: %w", services, err)
 	}
 	if err := o.compose(ctx, append([]string{"up", "-d"}, services...)); err != nil {

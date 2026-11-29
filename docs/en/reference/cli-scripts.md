@@ -22,9 +22,12 @@ sidebar:
 
 ## `install.sh` — Standalone Installer Bootstrap
 
-Root-level bootstrap for a new installation. Detects the host architecture,
-downloads the matching `alfheim-setup` release binary, verifies its SHA-256
-checksum, and hands over to the interactive wizard.
+Root-level bootstrap for a new installation. Detects the host OS (Linux or
+macOS) and architecture (`amd64`, `arm64`), downloads the matching
+`alfheim-setup_<os>_<arch>` release binary, verifies its SHA-256 checksum, and
+hands over to the interactive wizard. On macOS it first requires Docker Desktop
+or OrbStack with a working `docker compose` and stops with a clear error
+otherwise.
 
 ### Usage Syntax
 ```bash
@@ -43,6 +46,7 @@ curl -fsSL .../install.sh | bash -s -- --non-interactive --domain example.com --
 | `ALFHEIM_VERSION` | Release tag to install (default: `latest`) |
 | `ALFHEIM_CHANNEL` | `stable` (default) or `prerelease`. Pre-releases are never installed automatically. |
 | `ALFHEIM_REPO` | Source repository (default: `KroegerLeif/Alfheim`) |
+| `ALFHEIM_RELEASE_BASE_URL` | Download the release assets from this URL instead of the GitHub release of `ALFHEIM_VERSION`. Checksums are verified the same way. The installer end-to-end CI job uses it to serve assets built from the branch under test. |
 
 > **Full flag reference:** [`docs/reference/installer-cli.md`](./installer-cli.md).
 > **Design rationale:** [ADR 0004](../explanation/decisions/0004-standalone-go-tui-installer.md).
@@ -195,6 +199,8 @@ rm ./pat.txt
 ## `scripts/init-env.sh` — Cryptographic Environment Generator
 
 Generates cryptographically secure secrets (AES-256 chat encryption keys, Zitadel masterkey and admin password, database credentials) and populates `.env`.
+
+> **Development only.** `init-env.sh` prepares the `.env` of the local development stack (`scripts/up.sh`). A production `.env` always comes from `alfheim-setup`, and `scripts/test-prod-startup.sh` tests `compose.prod.yaml` against the `.env` that `alfheim-setup --dry-run` renders, not against this script's output.
 
 When `.env` already exists (and `--force` is not given), the script migrates legacy keys and replaces every secret-like key (`*PASSWORD*`, `*SECRET*`, `*TOKEN*`, `ZITADEL_MASTERKEY`) that still equals its `.env.example` placeholder. Values you changed are kept, mirrored keys (`S3_SECRET_KEY`, `ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORD`) follow their source, and only key names are printed. A second run changes nothing. Keys with an empty, `${...}` or `__PROVISIONED__` example value and `CHAT_ENCRYPTION_KEY_ID` are left alone. `scripts/tests/test-init-env.sh`, run by `verify.sh --security`, checks this. When `ZITADEL_BOOTSTRAP_PAT_EXPIRATIONDATE` is missing, empty or past, the script sets it to one week from now; Zitadel refuses an expired date when it creates its first instance again after the database was wiped.
 

@@ -57,7 +57,7 @@ func healthyRunner() *runner.RecordingRunner {
 
 func inspectKey(container string) string {
 	return "docker inspect --format " +
-		"{{.State.Status}}|{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}} " +
+		"{{.State.Status}}|{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}|{{.RestartCount}} " +
 		container
 }
 

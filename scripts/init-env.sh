@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# alfheim: Production Environment Initialization & Secret Generator
+# alfheim: Development Environment Initialization & Secret Generator
 # ==============================================================================
-# Generates a secure, production-grade .env file from .env.example with
-# cryptographically strong random passwords, encryption keys, and single-root
-# URL derivation for all frontend and API microservice endpoints.
+# Generates the .env of the local development stack (scripts/up.sh) from
+# .env.example with cryptographically strong random passwords, encryption keys,
+# and single-root URL derivation for all frontend and API microservice endpoints.
+#
+# Development only: a production .env comes from alfheim-setup
+# (tools/installer), and scripts/test-prod-startup.sh tests compose.prod.yaml
+# against the .env alfheim-setup renders, never against this script's output.
 #
 # Usage:
 #   ./scripts/init-env.sh                                   # Interactive mode

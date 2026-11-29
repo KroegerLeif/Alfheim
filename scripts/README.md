@@ -15,7 +15,7 @@ Managing a multi-container monorepo with isolated microservices requires central
 ```
 scripts/
 ├── setup-env.sh            # Pre-flight environment variable generator & validator
-├── init-env.sh             # Cryptographic secret generator & legacy variable migrator
+├── init-env.sh             # Development .env generator & legacy variable migrator (dev stack only)
 ├── up.sh                   # Staged multi-zone platform boot orchestrator
 ├── down.sh                 # Platform shutdown & volume cleanup script
 ├── seed.sh                 # Database test data seeding utility
@@ -25,7 +25,7 @@ scripts/
 ├── check-frontend-runtime-config.sh  # Fails a build that leaked OIDC config into static output
 ├── check-markdown-links.py # Fails CI on a broken relative link in any Markdown file
 ├── sync-versions.sh        # Checks or rewrites every stack version pin from versions.json
-├── test-prod-startup.sh    # Preflight/smoke-test harness for `compose.prod.yaml`
+├── test-prod-startup.sh    # Smoke test of `compose.prod.yaml` with the .env alfheim-setup renders
 ├── test-gateway-hardening.sh  # Caddy rate-limit (429) and enforced-CSP checks
 ├── install-hooks.sh        # Installs the repo's git hooks
 └── hooks/                  # Git hook scripts installed by install-hooks.sh
@@ -61,7 +61,7 @@ Populates relational databases with mock households, users, pantry items, shoppi
 * **Usage**: `./scripts/seed.sh`
 
 #### 4. `init-env.sh` — Secret Initialization & Registry Resolution
-Generates `.env` files from `.env.example` with cryptographic secrets and dynamic image registry/repository resolution.
+Generates the development `.env` from `.env.example` with cryptographic secrets and dynamic image registry/repository resolution. Production installs get their `.env` from `alfheim-setup` instead.
 * **Usage**: `./scripts/init-env.sh [OPTIONS]`
 * **Key Flags**:
   * `-a`, `--auto`: Non-interactive environment setup.

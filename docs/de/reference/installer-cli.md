@@ -134,6 +134,34 @@ Der Modus wird aus dem Installations-Verzeichnis erkannt, nicht durch ein Flag g
 
 ---
 
+## Installationsstufen
+
+Eine Installation zeigt vor jeder Stufe eine nummerierte Überschrift, etwa `[2/6] Preflight`: Konfiguration rendern (in ein privates temporäres Verzeichnis, mit denselben `.env`-Reparaturen wie `update`), Preflight, Konfiguration schreiben, Edge & Identity, bei DNS-01 Zertifikate, Zitadel-Provisionierung, Anwendungs-Stack. Erst die Stufe „Konfiguration schreiben" verändert das Installationsverzeichnis; vorhandene Dateien werden vorher nach `.alfheim-backups/<UTC-Zeitstempel>/` gesichert.
+
+Der Preflight führt alle Prüfungen aus und meldet alle Fehler auf einmal, bevor etwas geschrieben wird:
+
+| Prüfung | Schlägt fehl, wenn |
+| :--- | :--- |
+| `dns` | Nur DNS-01: der Anbieter lehnt den API-Token ab. |
+| `files` | `compose.prod.yaml` oder eine eingebundene Datei der startenden Profile fehlt oder ist ein Verzeichnis. |
+| `compose` | `docker compose config -q` mit der gerenderten `.env` scheitert oder eine Variable nicht gesetzt ist. |
+| `images` | Ein Image eines aktivierten Dienstes hat keine `linux/<Architektur>`-Variante, weder lokal noch in der Registry. |
+| `disk` | Das Docker-Datenverzeichnis hat weniger als 4 GiB frei (liegt es in einer VM wie Docker Desktop oder OrbStack, erscheint nur ein Hinweis). |
+
+`--dry-run` führt nur `files` und `compose` aus und meldet Fehler als Warnungen.
+
+Beim Warten auf die Container meldet der Installer jedes fertig geladene Image (`pulled zitadel (3/12)`), alle 15 Sekunden den Zustand (`waiting for <Dienst>: <Zustand>, <Sekunden>s`) und bricht ab, sobald ein Container dreimal neu startet, mit seinen letzten 30 Log-Zeilen.
+
+### Nach einem fehlgeschlagenen Lauf
+
+Scheitert ein Lauf, nachdem er seine Konfiguration geschrieben hat, listet er jede geschriebene Datei und genau einen Befehl, der das Verzeichnis in den Zustand vor dem Lauf zurückversetzt. Gab es vorher keine `.env`, entfernt der Befehl zusätzlich die Container und Volumes des Laufs (`docker compose … down -v`); sonst stellt er die gesicherten Dateien aus `.alfheim-backups/` wieder her. Alternativ das gemeldete Problem beheben und `alfheim-setup` erneut ausführen; die geschriebene `.env` und ihre Secrets werden wiederverwendet.
+
+### macOS
+
+Derselbe `install.sh`-Befehl installiert auch auf macOS (Apple Silicon und Intel). Voraussetzung ist Docker Desktop oder OrbStack mit funktionierendem `docker compose`; fehlt es, bricht `install.sh` vor jedem Download mit einer klaren Meldung ab. Auf macOS die Standard-Volumes verwenden, nicht die `--*-data-path`-Verzeichnisse.
+
+---
+
 ## Das `update`-Subkommando
 
 ```
