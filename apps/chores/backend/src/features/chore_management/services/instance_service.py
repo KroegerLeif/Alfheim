@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from datetime import UTC, date, datetime
 
 from backend_shared.household import HouseholdMember
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import col, func, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 from src.features.chore_management.exceptions import (
@@ -199,6 +200,10 @@ class InstanceService:
         try:
             await session.commit()
             logger.info(f"Generated {len(missing_templates)} chore instances for household {home_id} on {target_date}")
+        except IntegrityError:
+            # uq_chore_instance_template_per_date: a concurrent reset already generated this day.
+            await session.rollback()
+            logger.info(f"Chores for household {home_id} on {target_date} were generated concurrently")
         except Exception as e:
             await session.rollback()
             logger.error(f"Failed to generate chores for household {home_id} on {target_date}: {e}")
