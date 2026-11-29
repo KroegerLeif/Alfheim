@@ -147,8 +147,8 @@ Jede Route hängt von `backend_shared.household.require_household` ab (jede Mitg
 
 Invarianten:
 
-1. **Namenseindeutigkeit**: Vorlagennamen sind innerhalb eines Haushalts eindeutig (Index `uq_chore_template_name_per_home`).
-2. **Instanz-Eindeutigkeit**: Eine Vorlage hat pro Datum höchstens eine Instanz (Index `uq_chore_instance_template_per_date`).
+1. **Namenseindeutigkeit**: Vorlagennamen sind innerhalb eines Haushalts eindeutig. Die Datenbank erzwingt das mit dem eindeutigen Index `uq_chore_template_name_per_home` (`home_id`, `name`); ein Konflikt antwortet mit `409`.
+2. **Instanz-Eindeutigkeit**: Der Zeitplan erzeugt pro Vorlage und Datum höchstens eine Instanz. Die Datenbank erzwingt das mit dem partiellen eindeutigen Index `uq_chore_instance_template_per_date` (`template_id`, `due_date`) `WHERE is_one_off = false`; einmalige Instanzen zählen nicht mit. Migration `0003` hat beide Indizes angelegt und vorhandene Duplikate vorher aufgelöst.
 3. **Streak-Integrität**: Die Serie wächst, wenn alle für den Tag geplanten Aufgaben erledigt sind. Jede offene Aufgabe wird als `missed` markiert und die Serie wird beim täglichen Reset auf 0 gesetzt.
 4. **Selbstheilender Reset**: War das System offline, läuft der tägliche Reset rückwirkend beim ersten Zugriff auf die Aufgaben des Haushalts an diesem Tag.
 

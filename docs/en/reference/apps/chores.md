@@ -169,6 +169,8 @@ first access of a household's chores list for that day if the system was offline
 | `is_one_off` | BOOLEAN, NOT NULL, default `false` | `true` for an instance from `POST /instances` |
 | `idempotency_key` | VARCHAR(200), nullable | Unique per household with `home_id` (`uq_chore_instance_idempotency_key`) |
 
+Indexes beyond the column indexes: `uq_chore_template_name_per_home` on `chore_templates` (`home_id`, `name`), and `uq_chore_instance_template_per_date` on `chore_instances` (`template_id`, `due_date`, partial: `is_one_off = false`). Migration `0003` created both; before that they were declared in the models but missing from the database. On upgrade it renames duplicate template names to `<name> (<id prefix>)`, turns duplicate scheduled instances that carry a completion into one-off instances and deletes the remaining pending duplicates.
+
 ### Table `household_streaks`
 
 | Column | Type | Notes |
@@ -180,8 +182,8 @@ first access of a household's chores list for that day if the system was offline
 
 Invariants:
 
-1. **Name uniqueness**: template names are unique within a household (index `uq_chore_template_name_per_home`).
-2. **Instance uniqueness**: the schedule creates at most one instance per template and date (index `uq_chore_instance_template_per_date`); one-off instances are not counted. A household's `Idempotency-Key` maps to at most one instance (`uq_chore_instance_idempotency_key`).
+1. **Name uniqueness**: template names are unique within a household. The database enforces it with the unique index `uq_chore_template_name_per_home` (`home_id`, `name`); a conflict answers `409`.
+2. **Instance uniqueness**: the schedule creates at most one instance per template and date. The database enforces it with the partial unique index `uq_chore_instance_template_per_date` (`template_id`, `due_date`) `WHERE is_one_off = false`, so one-off instances are not counted. A household's `Idempotency-Key` maps to at most one instance (`uq_chore_instance_idempotency_key`).
 3. **Streak integrity**: the streak grows when every scheduled chore of a day is completed. Any chore left open is marked `missed` and the streak resets to 0 during the daily reset.
 4. **Self-healing reset**: if the system was offline, the daily reset runs retroactively on the first access to a household's chores for that day.
 
