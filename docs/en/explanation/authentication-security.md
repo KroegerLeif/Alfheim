@@ -95,6 +95,14 @@ To ensure clear architectural boundaries and keep external identity infrastructu
 3. **Session & Header Injection**: Frontends store the access token in session storage and attach `Authorization: Bearer <token>` to outbound API calls. Household-scoped calls also carry `X-Household-ID: <active household UUID>`. Frontends never send `X-Household-Role`.
 4. **Token Verification**: Backends accept `RS256` only. The Go middleware of the dashboard, household and chat backends (`internal/shared/middleware/auth.go`) parses tokens with `jwt.WithValidMethods([]string{"RS256"})`, and the Python backends verify with `algorithms=["RS256"]` in `backend_shared`. A token signed with any other algorithm (for example `EdDSA` or `ES256`) is rejected with `401`.
 
+### Native clients
+
+Native apps (iPadOS, iOS, Android; [ADR 0011](./decisions/0011-headless-api-contract.md#5-native-authentication)) sign in with the same authorization code flow and PKCE, through the system browser (`ASWebAuthenticationSession`, Custom Tabs), never an embedded WebView or a password grant. The installer provisions their own public Zitadel application, **Alfheim Native** (type native, no client secret, redirect `alfheim://oauth/callback`, sign-out return `alfheim://oauth/logout`), in the same project as the web client and writes its client id to `ALFHEIM_NATIVE_CLIENT_ID`.
+
+Its tokens carry the project id in `aud` beside the native client id, and `azp` names the native client. The backends check only issuer and audience (`OIDC_AUDIENCE`), so they accept these tokens unchanged; a token whose audience lacks the project id is rejected. Tests on both stacks pin this (`packages/go-shared/auth/native_client_test.go`, `packages/backend-shared/tests/test_dependencies.py`).
+
+The installer sets the instance token lifetimes explicitly instead of relying on Zitadel's defaults: access and ID tokens 1 hour, refresh tokens 30 days idle and 90 days absolute. Web and native clients share them, because Zitadel sets lifetimes per instance. A client that refreshes at least once a month stays signed in for up to 90 days; after that, or after 30 days without use, the user signs in again.
+
 ### Cross-Origin Requests (CORS)
 
 The gateway adds no CORS headers, by design. Every frontend calls its API through its own origin (relative `/api/v1/...` paths on the app host, see the [ingress matrix](../reference/ingress-matrix.md)), so browsers never send a cross-origin API request and need no preflight. Reflecting arbitrary origins together with credentials at the gateway would let any website read authenticated responses.

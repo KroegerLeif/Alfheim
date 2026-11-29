@@ -52,6 +52,7 @@ Configured centrally in root `.env` (generated from `.env.example` via `./script
 | `OIDC_ISSUER_URL` | `https://auth.loegien.de` | Public OIDC issuer: the bare origin of the IAM host |
 | `OIDC_INTERNAL_URL` | `http://zitadel:8080` | Internal base URL for server-to-server OIDC calls (stays inside container network) |
 | `OIDC_AUDIENCE` | `alfheim` | Target OIDC client ID / audience for backend token validation |
+| `ALFHEIM_NATIVE_CLIENT_ID` | _(auto-provisioned)_ | Client id of the public Zitadel application **Alfheim Native** for the native apps (PKCE, redirect `alfheim://oauth/callback`, no secret); printed after provisioning ([native clients](../explanation/authentication-security.md#native-clients)) |
 | `ZITADEL_MASTERKEY` | *(Generated 32-byte key)* | Encryption master key for Zitadel initialization (must be exactly 32 characters; generate with `openssl rand -hex 16`) |
 | `ZITADEL_EXTERNALDOMAIN` | `auth.loegien.de` | Public hostname for Zitadel OIDC endpoints |
 | `ZITADEL_EXTERNALPORT` | `443` | Public port for Zitadel (typically 443 for HTTPS or 80 for HTTP) |
