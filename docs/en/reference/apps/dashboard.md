@@ -153,6 +153,22 @@ Service principals are not admitted on any of these routes. Errors use `{"detail
 
 **Actions.** `chores.create_instance` calls `POST {INTEGRATIONS_CHORES_URL}/api/v1/chores/instances` with `{"template_id"}`, `X-Household-ID`, `Idempotency-Key: <event_id>` and a client-credentials token of the service principal (cached until 30 s before expiry; token endpoint from the issuer's discovery document). Enabling the plugin creates the binding `POST /api/v1/households/{id}/service-bindings` with the scope `chores:create_instance` on the household API, as the admin who saved; disabling deletes it (`404` counts as removed).
 
+### Kiosk summary
+
+`GET /api/v1/kiosk/summary` ([#964](https://github.com/KroegerLeif/Alfheim/issues/964)) answers in one request what the [iPad control center](../../how-to/set-up-an-ipad-control-center.md) shows. Every household member may call it with `X-Household-ID`; service principals are not admitted. The dashboard fans out to five sources concurrently, each with a 1.5 s timeout, and returns whatever arrived:
+
+| Section | Source | Data |
+| :--- | :--- | :--- |
+| `members` | `GET /api/v1/households/{id}` on core/household, with the caller's token | `items`: `user_id`, `app_user_id` (the id chores stores in `assigned_to`), `name`, `avatar_url`, `role` |
+| `chores` | `GET /api/v1/chores/integrations/summary` and `/api/v1/chores/templates` (titles) on `INTEGRATIONS_CHORES_URL`, with the caller's token | `today`: `completed`, `pending`, `total`, `current_streak`, `items` |
+| `home` | The Home Assistant plugin (pinned states, cached 10 s) | `home`: `allow_control`, `entities` |
+| `media` | The media plugins' now playing | `items` |
+| `health` | The cached app health snapshot | `health`: `apps`, `checked_at` |
+
+Each section carries `status`: `ok`, `unavailable` (the source failed or timed out), `disabled` (the plugin is off for the household) or `not_installed` (the app is not in `ALFHEIM_ENABLED_APPS`). A source of a disabled or uninstalled app is never called, and one slow source never fails the response. Sources only receive the household confirmed by the membership check and the caller's own token.
+
+The response carries `ETag` and `Cache-Control: private, max-age=5`; a request whose `If-None-Match` matches answers `304` without a body. The body holds no timestamp of its own, so an unchanged home keeps its ETag. The route is part of the dashboard's [API contract](../api.md).
+
 ---
 
 ## 🏗️ Architecture & Tech Stack
@@ -167,6 +183,7 @@ Service principals are not admitted on any of these routes. Errors use `{"detail
 - `integrations/homeassistant`: the Home Assistant plugin, states, MCP proxy and signed webhook; `integrations/actions`: event rules, the event log and the action executors (`chores.create_instance`), the service principal token source and the household binding client. See [Home Assistant](#home-assistant).
 - `plugins`: The typed plugin framework (contract, registry, credential cipher, repository, service, handler) behind the same household middleware; see [Typed plugins](#typed-plugins).
 - `integrations/{jellyfin,navidrome,media}`: The media server plugins and the now-playing and control API; see [Media servers](#media-servers).
+- `kiosk`: The kiosk summary aggregator, its source interfaces and the chores and household clients; the Home Assistant, media and app health adapters are wired in `cmd/server/kiosk.go`. See [Kiosk summary](#kiosk-summary).
 - `capabilities`: `GET /api/v1/user/capabilities` with `operator` and `chat` (UI hints only).
 - `apps` also serves `GET /api/v1/apps/enabled`: `{"apps": ["household", ...]}`, the Tier-1 app ids from `ALFHEIM_ENABLED_APPS` (authenticated, independent of hidden tiles and health). `useAppEnabled` in `@alfheim/shared` reads it once per page load, so other frontends leave out entry points into an app that is not installed (pantry hides the ALFI chat button and widget without the chat app).
 - `apphealth`: Live state of the Tier-1 tiles. `GET /api/v1/apps/health` returns `{"apps": {"<id>": "online|degraded|offline"}, "checked_at": ...}`. The backend probes each enabled app backend's readiness endpoint (`/readyz`) on `gateway-net` (2 s timeout): a `2xx` answer is *online*, any other answer *degraded* (for example a backend whose database is down or behind on migrations), no answer *offline*. Snapshots are cached for 15 s and concurrent requests share one probe round, so each app is probed at most once per window however many dashboards are open. The frontend polls every 15 s, so a stopped app turns offline within 30 s, and never calls the app APIs itself. Tier-2 stack apps are not probed.
@@ -176,7 +193,7 @@ Service principals are not admitted on any of these routes. Errors use `{"detail
 
 ## 📜 API Contract
 
-The client-facing routes (apps, launchers, plugins, media and Home Assistant read routes) are specified in [`core/dashboard/backend/api/openapi.yaml`](../../../../core/dashboard/backend/api/openapi.yaml), generated by `make openapi` and checked for drift in CI. See [API contract](../api.md).
+The client-facing routes (apps, launchers, plugins, media, Home Assistant read routes and the kiosk summary) are specified in [`core/dashboard/backend/api/openapi.yaml`](../../../../core/dashboard/backend/api/openapi.yaml), generated by `make openapi` and checked for drift in CI. See [API contract](../api.md).
 
 ## 🌐 Ingress Routing & Environment Configuration
 
@@ -184,7 +201,7 @@ The client-facing routes (apps, launchers, plugins, media and Home Assistant rea
 | Service | Internal Port | Host Mapping / Gateway Route | Description |
 | :--- | :--- | :--- | :--- |
 | `postgres-core` | 5432 | Shared multi-zone networks | PostgreSQL 18 Core Database Server |
-| `dashboard-backend` | 8080 | `/api/v1/apps`, `/api/v1/apps/health`, `/api/v1/apps/enabled`, `/api/v1/launchers*`, `/api/v1/integrations/plugins*`, `/api/v1/integrations/home-assistant/*`, `/api/v1/user/*`, `/api/v1/telemetry*` | Go REST API Control Plane |
+| `dashboard-backend` | 8080 | `/api/v1/apps`, `/api/v1/apps/health`, `/api/v1/apps/enabled`, `/api/v1/launchers*`, `/api/v1/integrations/plugins*`, `/api/v1/integrations/home-assistant/*`, `/api/v1/kiosk/summary`, `/api/v1/user/*`, `/api/v1/telemetry*` | Go REST API Control Plane |
 | `dashboard-frontend` | 3000 | `alfheim.loegien.localhost/` | Next.js Landing Page Control Plane |
 
 ### Essential Environment Variables

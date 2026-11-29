@@ -11,6 +11,7 @@ import (
 	"alfheim/dashboard/internal/features/apps"
 	"alfheim/dashboard/internal/features/integrations/actions"
 	"alfheim/dashboard/internal/features/integrations/homeassistant"
+	"alfheim/dashboard/internal/features/integrations/media"
 	"alfheim/dashboard/internal/features/plugins"
 	"alfheim/go-shared/db"
 	"alfheim/go-shared/netguard"
@@ -21,14 +22,17 @@ import (
 // buildRouter.
 type integrationStack struct {
 	plugins *plugins.Service
+	media   *media.Service
 	ha      homeassistant.Routes
 	log     *slog.Logger
+	// kiosk carries what the kiosk summary needs beyond the plugins.
+	kiosk kioskConfig
 }
 
 // register mounts the plugin API, the media API and the Home Assistant routes.
 func (s *integrationStack) register(r chi.Router, authMw, householdMw func(http.Handler) http.Handler) {
 	plugins.NewHandler(s.plugins, s.log).RegisterRoutes(r, authMw, householdMw)
-	newMediaHandler(s.plugins, s.log).RegisterRoutes(r, authMw, householdMw)
+	media.NewHandler(s.media, s.log).RegisterRoutes(r, authMw, householdMw)
 	s.ha.Register(r, authMw, householdMw)
 }
 
@@ -83,7 +87,12 @@ func newIntegrations(conn db.DBTX, cfg *config.Config, enabled apps.EnabledApps,
 	secrets := homeassistant.NewSecretStore(conn)
 	return &integrationStack{
 		plugins: svc,
+		media:   newMediaService(svc, log),
 		log:     log,
+		kiosk: kioskConfig{
+			choresURL: ic.ChoresURL, choresEnabled: enabled.Has("chores"),
+			householdURL: cfg.Household.InternalURL, http: internal,
+		},
 		ha: homeassistant.Routes{
 			Member:  homeassistant.NewMemberHandler(svc, homeassistant.NewStates(svc, haClient), log),
 			Proxy:   homeassistant.NewMCPProxy(svc, plugins.NewHTTPClient(guard, homeassistant.MCPTimeout), log),

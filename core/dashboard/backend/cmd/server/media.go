@@ -16,9 +16,8 @@ func mediaPlugins(client *http.Client) []plugins.Plugin {
 	return []plugins.Plugin{jellyfin.New(client), navidrome.New(client)}
 }
 
-// newMediaHandler wires the now-playing and playback control API over the
-// media plugins registered in pluginSvc.
-func newMediaHandler(pluginSvc *plugins.Service, log *slog.Logger) *media.Handler {
-	svc := media.NewService(pluginSvc, pluginSvc.Registry(), plugins.DefaultTimeout, log)
-	return media.NewHandler(svc, log)
+// newMediaService reads now playing from, and controls, the media plugins
+// registered in pluginSvc; the media API and the kiosk summary share it.
+func newMediaService(pluginSvc *plugins.Service, log *slog.Logger) *media.Service {
+	return media.NewService(pluginSvc, pluginSvc.Registry(), plugins.DefaultTimeout, log)
 }

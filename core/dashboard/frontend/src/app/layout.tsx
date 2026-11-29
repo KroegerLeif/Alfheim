@@ -3,9 +3,7 @@ import { Geist, JetBrains_Mono } from 'next/font/google';
 import './globals.css';
 import { AuthGuard, HouseholdProvider, createAppMetadata } from '@alfheim/shared';
 import { LanguageProvider, ThemeProvider, QueryProvider } from '@/core/providers';
-import { Sidebar } from '@/shared/components/Sidebar';
-import { Header } from '@/shared/components/Header';
-import { BottomNavBar } from '@/shared/components/BottomNavBar';
+import { AppShell } from '@/shared/components/AppShell';
 import { Suspense } from 'react';
 
 const geistSans = Geist({
@@ -67,16 +65,7 @@ export default function RootLayout({
                 <QueryProvider>
                   {/* Launcher: not household-scoped, only the header switcher uses this. */}
                   <HouseholdProvider>
-                    <div className="flex h-screen w-full overflow-hidden">
-                      <Sidebar />
-                      <div className="flex flex-col flex-1 min-w-0 h-full overflow-hidden relative">
-                        <Header />
-                        <main className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8 pb-24 md:pb-8 stitch-grid">
-                          {children}
-                        </main>
-                        <BottomNavBar />
-                      </div>
-                    </div>
+                    <AppShell>{children}</AppShell>
                   </HouseholdProvider>
                 </QueryProvider>
               </ThemeProvider>

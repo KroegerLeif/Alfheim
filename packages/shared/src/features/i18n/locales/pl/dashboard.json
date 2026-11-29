@@ -326,6 +326,36 @@
           "failed": "Niepowodzenie"
         }
       }
+    },
+    "kiosk": {
+      "loading": "Wczytywanie domu…",
+      "load_error": "Nie udało się wczytać przeglądu. Za chwilę ponowimy próbę.",
+      "status_unavailable": "Chwilowo niedostępne.",
+      "status_disabled": "Wyłączone dla tego gospodarstwa.",
+      "status_not_installed": "Niezainstalowane na tym serwerze.",
+      "chores": "Obowiązki na dziś",
+      "chores_progress": "Zrobione: {done} z {total}",
+      "chores_streak": "Seria: {count} dni",
+      "chores_empty": "Na dziś nic do zrobienia.",
+      "chore_untitled": "Obowiązek",
+      "chore_unassigned": "Nieprzypisane",
+      "chore_points": "Punkty: {count}",
+      "chore_complete": "Oznacz {title} jako zrobione",
+      "chore_claim": "Przejmij {title}",
+      "action_failed": "Nie udało się. Spróbuj ponownie.",
+      "home": "Dom",
+      "home_empty": "Brak przypiętych encji.",
+      "home_unknown": "Nieznany",
+      "media": "Teraz odtwarzane",
+      "media_empty": "Nic nie jest odtwarzane.",
+      "members": "Gospodarstwo",
+      "members_empty": "Nie znaleziono członków.",
+      "health": "Aplikacje",
+      "wake_on": "Nie wygaszaj ekranu",
+      "wake_off": "Pozwól wygasić ekran",
+      "wake_active": "Ekran pozostaje włączony",
+      "wake_inactive": "Ekran może się wygasić",
+      "wake_failed": "Nie można teraz utrzymać włączonego ekranu."
     }
   }
 }

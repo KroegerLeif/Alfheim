@@ -326,6 +326,36 @@
           "failed": "Failed"
         }
       }
+    },
+    "kiosk": {
+      "loading": "Loading your home…",
+      "load_error": "The home overview could not be loaded. Retrying shortly.",
+      "status_unavailable": "Not reachable right now.",
+      "status_disabled": "Switched off for this household.",
+      "status_not_installed": "Not installed on this server.",
+      "chores": "Chores today",
+      "chores_progress": "{done} of {total} done",
+      "chores_streak": "{count}-day streak",
+      "chores_empty": "Nothing to do today.",
+      "chore_untitled": "Chore",
+      "chore_unassigned": "Unassigned",
+      "chore_points": "{count} points",
+      "chore_complete": "Mark {title} as done",
+      "chore_claim": "Take {title}",
+      "action_failed": "That did not work. Please try again.",
+      "home": "Home",
+      "home_empty": "No entities pinned yet.",
+      "home_unknown": "Unknown",
+      "media": "Now playing",
+      "media_empty": "Nothing is playing.",
+      "members": "Household",
+      "members_empty": "No members found.",
+      "health": "Apps",
+      "wake_on": "Keep the screen on",
+      "wake_off": "Let the screen turn off",
+      "wake_active": "Screen stays on",
+      "wake_inactive": "Screen may sleep",
+      "wake_failed": "The screen cannot be kept on right now."
     }
   }
 }

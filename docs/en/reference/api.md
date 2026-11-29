@@ -16,7 +16,7 @@ sidebar:
 | Backend | Spec | Covers |
 | :--- | :--- | :--- |
 | `core/household` | [`core/household/backend/api/openapi.yaml`](../../../core/household/backend/api/openapi.yaml) | The caller's profile, their households and one household with its members |
-| `core/dashboard` | [`core/dashboard/backend/api/openapi.yaml`](../../../core/dashboard/backend/api/openapi.yaml) | App tiles, enabled apps, app health, capabilities, preferences, launchers, plugins, media, Home Assistant status and states |
+| `core/dashboard` | [`core/dashboard/backend/api/openapi.yaml`](../../../core/dashboard/backend/api/openapi.yaml) | App tiles, enabled apps, app health, capabilities, preferences, launchers, plugins, media, Home Assistant status and states, the kiosk summary |
 | `apps/chat` | [`apps/chat/backend/api/openapi.yaml`](../../../apps/chat/backend/api/openapi.yaml) | Conversations, messages, the SSE reply stream, model blocks, attachments |
 
 Not part of any contract: the internal membership API (`/internal/v1/...`), operator-only telemetry

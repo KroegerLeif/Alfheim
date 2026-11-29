@@ -326,6 +326,36 @@
           "failed": "Fehlgeschlagen"
         }
       }
+    },
+    "kiosk": {
+      "loading": "Dein Zuhause wird geladen …",
+      "load_error": "Die Übersicht konnte nicht geladen werden. Neuer Versuch gleich.",
+      "status_unavailable": "Gerade nicht erreichbar.",
+      "status_disabled": "Für diesen Haushalt ausgeschaltet.",
+      "status_not_installed": "Auf diesem Server nicht installiert.",
+      "chores": "Aufgaben heute",
+      "chores_progress": "{done} von {total} erledigt",
+      "chores_streak": "{count} Tage in Folge",
+      "chores_empty": "Heute ist nichts zu tun.",
+      "chore_untitled": "Aufgabe",
+      "chore_unassigned": "Nicht zugewiesen",
+      "chore_points": "{count} Punkte",
+      "chore_complete": "{title} als erledigt markieren",
+      "chore_claim": "{title} übernehmen",
+      "action_failed": "Das hat nicht geklappt. Bitte versuche es noch einmal.",
+      "home": "Zuhause",
+      "home_empty": "Noch keine Entitäten angeheftet.",
+      "home_unknown": "Unbekannt",
+      "media": "Läuft gerade",
+      "media_empty": "Gerade läuft nichts.",
+      "members": "Haushalt",
+      "members_empty": "Keine Mitglieder gefunden.",
+      "health": "Apps",
+      "wake_on": "Bildschirm anlassen",
+      "wake_off": "Bildschirm ausgehen lassen",
+      "wake_active": "Bildschirm bleibt an",
+      "wake_inactive": "Bildschirm darf ausgehen",
+      "wake_failed": "Der Bildschirm kann gerade nicht angelassen werden."
     }
   }
 }
