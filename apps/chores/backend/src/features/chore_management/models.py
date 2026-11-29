@@ -3,14 +3,21 @@
 import uuid
 from datetime import UTC, date, datetime
 
-from sqlalchemy import Boolean, Column, Date, DateTime, Index, UniqueConstraint, false
+from sqlalchemy import Boolean, Column, Date, DateTime, Index, UniqueConstraint, false, text
 from sqlmodel import Field, SQLModel, func
+
+# Predicate of the partial unique index on chore_instances; migration 0003 uses the same text.
+SCHEDULED_ONLY = "is_one_off = false"
 
 
 class ChoreTemplate(SQLModel, table=True):
     """The database table model representing a chore template blueprint."""
 
     __tablename__ = "chore_templates"
+    __table_args__ = (
+        # Template names are unique per household; the service maps a violation to a 409.
+        Index("uq_chore_template_name_per_home", "home_id", "name", unique=True),
+    )
 
     id: uuid.UUID = Field(
         default_factory=uuid.uuid4,
@@ -64,15 +71,6 @@ class ChoreTemplate(SQLModel, table=True):
     )
 
 
-# Enforce name uniqueness per household
-Index(
-    "uq_chore_template_name_per_home",
-    "home_id",
-    "name",
-    unique=True,
-)
-
-
 class ChoreInstance(SQLModel, table=True):
     """The database table model representing a scheduled chore instance for a specific day.
 
@@ -85,6 +83,16 @@ class ChoreInstance(SQLModel, table=True):
     __table_args__ = (
         # A repeated create with the same Idempotency-Key returns the stored instance (#959).
         UniqueConstraint("home_id", "idempotency_key", name="uq_chore_instance_idempotency_key"),
+        # The schedule creates at most one instance per template and date. Partial, so one-off
+        # instances (#959) may share a date with the scheduled one.
+        Index(
+            "uq_chore_instance_template_per_date",
+            "template_id",
+            "due_date",
+            unique=True,
+            postgresql_where=text(SCHEDULED_ONLY),
+            sqlite_where=text(SCHEDULED_ONLY),
+        ),
     )
 
     id: uuid.UUID = Field(
@@ -169,15 +177,6 @@ class ChoreInstance(SQLModel, table=True):
         ),
         description="Timestamp of last update in UTC.",
     )
-
-
-# Prevent duplicate template instances scheduled for the exact same date
-Index(
-    "uq_chore_instance_template_per_date",
-    "template_id",
-    "due_date",
-    unique=True,
-)
 
 
 class HouseholdStreak(SQLModel, table=True):
