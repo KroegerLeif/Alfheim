@@ -133,7 +133,12 @@ func oidcSettingsFake(t *testing.T, current map[string]string, getStatus int, pu
 				_, _ = w.Write([]byte("not json"))
 				return
 			}
-			writeJSON(w, http.StatusOK, map[string]any{"settings": current})
+			// Real Zitadel answers with a nested "details" object next to the lifetimes.
+			settings := map[string]any{"details": map[string]any{"sequence": "7", "resourceOwner": "inst-1"}}
+			for key, value := range current {
+				settings[key] = value
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"settings": settings})
 			return
 		}
 		body := map[string]any{}
