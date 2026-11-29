@@ -130,8 +130,21 @@ jobs:
           cp infrastructure/telemetry/victoriametrics/scrape.yml "${DIST}/victoriametrics-scrape.yml"
           cp scripts/verify-stack.sh "${DIST}/verify-stack.sh"
           (cd "${DIST}" && sha256sum -- * > SHA256SUMS)
-          nohup python3 -m http.server 8765 --bind 127.0.0.1 --directory "${DIST}" \
-            > "${RUNNER_TEMP}/assets-server.log" 2>&1 &
+          # A background process started here is not guaranteed to outlive the
+          # step, so each install step calls this helper: it starts the asset
+          # server unless it already answers, then waits until it does.
+          cat > "${RUNNER_TEMP}/assets-server.sh" <<'SH'
+          set -euo pipefail
+          if ! curl -fsS -o /dev/null http://127.0.0.1:8765/SHA256SUMS; then
+            nohup setsid python3 -m http.server 8765 --bind 127.0.0.1 --directory "${DIST}" \
+              >> "${RUNNER_TEMP}/assets-server.log" 2>&1 < /dev/null &
+          fi
+          for _ in $(seq 1 30); do
+            curl -fsS -o /dev/null http://127.0.0.1:8765/SHA256SUMS && exit 0
+            sleep 1
+          done
+          echo "asset server did not come up"; cat "${RUNNER_TEMP}/assets-server.log"; exit 1
+          SH
           # The installer reaches Zitadel through Caddy by host name.
           echo "127.0.0.1 alfheim.example.test auth.alfheim.example.test" | sudo tee -a /etc/hosts
 
@@ -140,6 +153,7 @@ jobs:
       - name: Lean Core Install With install.sh
         working-directory: ${{ github.workspace }}/../alfheim-root
         run: |
+          bash "${RUNNER_TEMP}/assets-server.sh"
           # shellcheck disable=SC2086 # SETUP_ARGS is a word list on purpose.
           sudo ALFHEIM_RELEASE_BASE_URL=http://127.0.0.1:8765 ALFHEIM_VERSION=v0.0.0-ci \
             bash "${GITHUB_WORKSPACE}/install.sh" ${SETUP_ARGS}
@@ -149,6 +163,7 @@ jobs:
       - name: Re-run Over a Dirtied Root
         working-directory: ${{ github.workspace }}/../alfheim-root
         run: |
+          bash "${RUNNER_TEMP}/assets-server.sh"
           sudo rm -f .alfheim.installed
           # shellcheck disable=SC2086 # SETUP_ARGS is a word list on purpose.
           sudo ALFHEIM_RELEASE_BASE_URL=http://127.0.0.1:8765 ALFHEIM_VERSION=v0.0.0-ci \
