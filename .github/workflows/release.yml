@@ -504,7 +504,7 @@ jobs:
           push-to-registry: true
 
   build-installer:
-    name: Build Installer Binaries (${{ matrix.goarch }})
+    name: Build Installer Binaries (${{ matrix.goos }}/${{ matrix.goarch }})
     needs:
       - check-ancestry
       - go-tests
@@ -513,6 +513,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # darwin builds run against Docker Desktop or OrbStack on macOS
+        # (install.sh accepts darwin when `docker compose` works). CGO is off,
+        # so every target cross-compiles on this Linux runner.
+        goos: [linux, darwin]
         goarch: [amd64, arm64]
     steps:
       - name: Checkout Repository
@@ -528,7 +532,7 @@ jobs:
         working-directory: tools/installer
         env:
           CGO_ENABLED: '0'
-          GOOS: linux
+          GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
         run: |
           go build -trimpath \
@@ -536,14 +540,14 @@ jobs:
               -X main.version=${{ github.ref_name }} \
               -X main.commit=${{ github.sha }} \
               -X main.date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            -o "alfheim-setup_linux_${{ matrix.goarch }}" \
+            -o "alfheim-setup_${{ matrix.goos }}_${{ matrix.goarch }}" \
             ./cmd/alfheim-setup
 
       - name: Upload Binary Artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: installer-${{ matrix.goarch }}
-          path: tools/installer/alfheim-setup_linux_${{ matrix.goarch }}
+          name: installer-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: tools/installer/alfheim-setup_${{ matrix.goos }}_${{ matrix.goarch }}
           if-no-files-found: error
 
   publish-release:
@@ -591,7 +595,7 @@ jobs:
       - name: Generate Checksums
         working-directory: dist
         run: |
-          sha256sum alfheim-setup_linux_* compose.prod.yaml otelcol-config.yaml init-multiple-dbs.sh vector.toml victoriametrics-scrape.yml verify-stack.sh > SHA256SUMS
+          sha256sum alfheim-setup_linux_* alfheim-setup_darwin_* compose.prod.yaml otelcol-config.yaml init-multiple-dbs.sh vector.toml victoriametrics-scrape.yml verify-stack.sh > SHA256SUMS
           cat SHA256SUMS
 
       - name: Install Cosign
@@ -621,6 +625,8 @@ jobs:
           files: |
             dist/alfheim-setup_linux_amd64
             dist/alfheim-setup_linux_arm64
+            dist/alfheim-setup_darwin_amd64
+            dist/alfheim-setup_darwin_arm64
             dist/SHA256SUMS
             dist/SHA256SUMS.sigstore.json
             dist/compose.prod.yaml

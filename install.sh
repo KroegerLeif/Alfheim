@@ -30,6 +30,11 @@ log_info()    { printf "${CYAN}▶${RESET}  %s\n" "$*"; }
 log_success() { printf "${GREEN}✔${RESET}  %s\n" "$*"; }
 log_error()   { printf "${RED}✖${RESET}  %s\n" "$*" >&2; }
 
+# Reports whether a controlling terminal can actually be opened. /dev/tty
+# exists on a CI runner too, but opening it fails there, and a failed
+# `exec < /dev/tty` would end this script.
+tty_available() { { : < /dev/tty; } 2>/dev/null; }
+
 # Verifies file against the checksum SHA256SUMS lists under name. Shared by
 # the binary download and the standalone stack assets below.
 verify_checksum() {
@@ -89,7 +94,10 @@ done
 # file moves script parsing off fd 0 entirely, so the later `exec < /dev/tty`
 # no longer disturbs it. The env var guards against re-downloading forever
 # once we are already running from that file.
-if [[ ! -t 0 && -z "${_ALFHEIM_INSTALL_REEXEC:-}" ]]; then
+#
+# A script started from a file (`bash install.sh`) is already parsed from
+# that file, so it is not re-downloaded.
+if [[ ! -t 0 && -z "${_ALFHEIM_INSTALL_REEXEC:-}" && ! -f "${BASH_SOURCE[0]:-}" ]]; then
   SELF_COPY="$(mktemp)"
   if ! curl -fsSL "${SELF_URL}" -o "${SELF_COPY}"; then
     log_error "Could not download a local copy of install.sh from ${SELF_URL}."
@@ -127,10 +135,23 @@ fi
 # 2. Detect platform
 # ------------------------------------------------------------------------------
 os="$(uname -s | tr '[:upper:]' '[:lower:]')"
-if [[ "${os}" != "linux" ]]; then
-  log_error "Alfheim installs onto Linux hosts; this system reports '${os}'."
-  exit 1
-fi
+case "${os}" in
+  linux) ;;
+  darwin)
+    # On macOS the containers run in the Linux VM of Docker Desktop or
+    # OrbStack; alfheim-setup only drives `docker compose` against it, so
+    # that is the one prerequisite to check before downloading anything.
+    if ! command -v docker >/dev/null 2>&1 || ! docker compose version >/dev/null 2>&1; then
+      log_error "On macOS Alfheim needs Docker Desktop or OrbStack with 'docker compose'."
+      log_error "Install and start one of them, check 'docker compose version', then run this again."
+      exit 1
+    fi
+    ;;
+  *)
+    log_error "Alfheim installs onto Linux or macOS hosts; this system reports '${os}'."
+    exit 1
+    ;;
+esac
 
 case "$(uname -m)" in
   x86_64|amd64)  arch="amd64" ;;
@@ -140,7 +161,7 @@ case "$(uname -m)" in
     exit 1
     ;;
 esac
-log_success "Detected linux/${arch}"
+log_success "Detected ${os}/${arch}"
 
 # ------------------------------------------------------------------------------
 # 3. Resolve the release
@@ -199,8 +220,11 @@ if [[ "${VERSION}" == "latest" ]]; then
 fi
 log_success "Installing ${BINARY} ${VERSION}"
 
-ASSET="${BINARY}_linux_${arch}"
-BASE_URL="https://github.com/${REPO}/releases/download/${VERSION}"
+ASSET="${BINARY}_${os}_${arch}"
+# ALFHEIM_RELEASE_BASE_URL serves the release assets from somewhere else, for
+# example a local directory the end-to-end CI job serves over HTTP. The
+# checksums are verified exactly the same way.
+BASE_URL="${ALFHEIM_RELEASE_BASE_URL:-https://github.com/${REPO}/releases/download/${VERSION}}"
 
 # ------------------------------------------------------------------------------
 # 4. Download and verify
@@ -277,7 +301,7 @@ if [[ ${UPDATE_MODE} -eq 1 ]]; then
   printf "\n${BOLD}Updating Alfheim to ${VERSION}...${RESET}\n\n"
   # Under "curl ... | bash" stdin is the pipe, so the confirmation prompt
   # would read EOF and abort. Reattach the terminal like the install path.
-  if [[ ! -t 0 && -e /dev/tty ]]; then
+  if [[ ! -t 0 ]] && tty_available; then
     exec < /dev/tty
   fi
   exec "${WORKDIR}/${BINARY}" update --version "${VERSION}" "${forward_args[@]}"
@@ -289,7 +313,7 @@ printf "\n${BOLD}Starting the Alfheim setup wizard...${RESET}\n\n"
 # terminal, and the interactive wizard would see no TTY and exit immediately.
 # Reattaching stdin to the controlling terminal is what makes
 # "curl ... | bash" work with a full-screen TUI.
-if [[ ! -t 0 && -e /dev/tty ]]; then
+if [[ ! -t 0 ]] && tty_available; then
   exec < /dev/tty
 fi
 

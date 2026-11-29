@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"os"
+	"runtime"
 	"syscall"
 
 	"alfheim/installer/internal/shared/paths"
@@ -39,10 +40,15 @@ type MachineKeyPreparer struct {
 	Chown func(path string, uid, gid int) error
 	// Stat reports file info. Defaults to os.Stat.
 	Stat func(path string) (os.FileInfo, error)
+	// OS is the host operating system (runtime.GOOS). On macOS, Docker
+	// Desktop and OrbStack share host directories with their Linux VM and
+	// map ownership, so any container user can write the directory and it
+	// only has to exist.
+	OS string
 }
 
 func newMachineKeyPreparer() MachineKeyPreparer {
-	return MachineKeyPreparer{Geteuid: os.Geteuid, Chown: os.Chown, Stat: os.Stat}
+	return MachineKeyPreparer{Geteuid: os.Geteuid, Chown: os.Chown, Stat: os.Stat, OS: runtime.GOOS}
 }
 
 // Prepare creates the machinekey directory (if needed) and ensures the
@@ -51,6 +57,9 @@ func (p MachineKeyPreparer) Prepare(layout paths.Layout) error {
 	dir := layout.ZitadelMachineKeyDir()
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return fmt.Errorf("alfheim-setup: create %s: %w", dir, err)
+	}
+	if p.OS == "darwin" {
+		return nil
 	}
 
 	if p.Geteuid() == 0 {
