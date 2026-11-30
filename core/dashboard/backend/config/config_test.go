@@ -2,9 +2,40 @@ package config
 
 import (
 	"os"
+	"strings"
 	"testing"
 	"time"
 )
+
+// TestMain supplies the required ALFHEIM_INTERNAL_TOKEN so the Load tests get
+// past the startup check; TestLoad_Household covers the check itself.
+func TestMain(m *testing.M) {
+	if os.Getenv("ALFHEIM_INTERNAL_TOKEN") == "" {
+		_ = os.Setenv("ALFHEIM_INTERNAL_TOKEN", "test-internal-token")
+	}
+	os.Exit(m.Run())
+}
+
+func TestLoad_Household(t *testing.T) {
+	t.Setenv("HOUSEHOLD_INTERNAL_URL", "http://household.internal:9000/")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.Household.InternalURL != "http://household.internal:9000" || cfg.Household.InternalToken == "" {
+		t.Errorf("unexpected household config %+v", cfg.Household)
+	}
+
+	t.Setenv("HOUSEHOLD_INTERNAL_URL", "")
+	if cfg, err = Load(); err != nil || cfg.Household.InternalURL != "http://household-backend:8080" {
+		t.Errorf("default household URL: cfg=%+v err=%v", cfg, err)
+	}
+
+	t.Setenv("ALFHEIM_INTERNAL_TOKEN", "  ")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "ALFHEIM_INTERNAL_TOKEN") {
+		t.Errorf("a blank ALFHEIM_INTERNAL_TOKEN must fail startup, got %v", err)
+	}
+}
 
 func TestLoad_Defaults(t *testing.T) {
 	// Clear potential environment overrides for clean testing of defaults
@@ -181,5 +212,42 @@ func TestLoad_CORSOrigins(t *testing.T) {
 	t.Setenv("CORS_ALLOWED_ORIGINS", "*")
 	if _, err := Load(); err == nil {
 		t.Error("a wildcard origin must fail Load()")
+	}
+}
+
+func TestLoad_Integrations(t *testing.T) {
+	t.Setenv("INTEGRATIONS_ENCRYPTION_KEY", "")
+	t.Setenv("INTEGRATIONS_ENCRYPTION_KEY_ID", "")
+	t.Setenv("INTEGRATIONS_ALLOWED_HOSTS", "")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load without a key must succeed (fail closed for secrets only): %v", err)
+	}
+	if len(cfg.Integrations.EncryptionKey) != 0 || cfg.Integrations.EncryptionKeyID != "v1" || cfg.Integrations.AllowedHosts != "" {
+		t.Errorf("unexpected default integrations config %+v", cfg.Integrations)
+	}
+
+	// 32 bytes of 'A' (0x41), base64 encoded.
+	t.Setenv("INTEGRATIONS_ENCRYPTION_KEY", "QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUE=")
+	t.Setenv("INTEGRATIONS_ENCRYPTION_KEY_ID", "v2")
+	t.Setenv("INTEGRATIONS_ALLOWED_HOSTS", "homeassistant.lan, 192.168.1.0/24")
+	cfg, err = Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if len(cfg.Integrations.EncryptionKey) != 32 || cfg.Integrations.EncryptionKeyID != "v2" ||
+		cfg.Integrations.AllowedHosts != "homeassistant.lan, 192.168.1.0/24" {
+		t.Errorf("unexpected integrations config %+v", cfg.Integrations)
+	}
+
+	t.Setenv("INTEGRATIONS_ENCRYPTION_KEY", "too-short")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "INTEGRATIONS_ENCRYPTION_KEY") {
+		t.Errorf("a malformed key must fail startup, got %v", err)
+	}
+
+	t.Setenv("INTEGRATIONS_ENCRYPTION_KEY", "")
+	t.Setenv("INTEGRATIONS_ALLOWED_HOSTS", "10.0.0.0/99")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "INTEGRATIONS_ALLOWED_HOSTS") {
+		t.Errorf("a malformed allowlist must fail startup, got %v", err)
 	}
 }

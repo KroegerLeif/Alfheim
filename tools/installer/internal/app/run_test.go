@@ -105,7 +105,7 @@ func healthyDocker() *runner.RecordingRunner {
 func newTestApp(t *testing.T, opts *Options, rec runner.Runner, wiz Wizard) (*App, *bytes.Buffer, *bytes.Buffer) {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
-	return &App{
+	app := &App{
 		Options:      opts,
 		Build:        BuildInfo{Version: "v1.0.0-test", Commit: "abc123", Date: "2026-03-01"},
 		Runner:       rec,
@@ -124,7 +124,12 @@ func newTestApp(t *testing.T, opts *Options, rec runner.Runner, wiz Wizard) (*Ap
 			Geteuid: func() int { return 0 },
 			Chown:   func(string, int, int) error { return nil },
 		},
-	}, &stdout, &stderr
+	}
+	// Test roots hold no compose.prod.yaml and the recording runner knows no
+	// registry, so only the DNS check (driven by DNSPreflight) runs here; the
+	// other checks have their own tests in features/preflight.
+	app.PreflightChecks = app.dnsChecks
+	return app, &stdout, &stderr
 }
 
 func TestRunVersion(t *testing.T) {
@@ -661,7 +666,7 @@ func TestRenderConfigurationPlaceholderWhenNoPreviousValue(t *testing.T) {
 }
 
 // dryRunTargetFromStdout extracts the rendered .env path from the "Wrote
-// <path>" line renderConfiguration prints.
+// <path>" line a dry run prints.
 func dryRunTargetFromStdout(t *testing.T, out string) string {
 	t.Helper()
 	for _, line := range strings.Split(out, "\n") {
@@ -675,13 +680,15 @@ func dryRunTargetFromStdout(t *testing.T, out string) string {
 
 func TestCarryForwardOperatorTuned(t *testing.T) {
 	got := carryForwardOperatorTuned(map[string]string{
-		"ALFHEIM_RATE_LIMIT_LOOKUP": "120",
-		"ALFHEIM_RATE_LIMIT_API":    "",
-		"ALFHEIM_HOST":              "alfheim.example.com",
-		"ALFHEIM_SIGNUP_ALLOWLIST":  "@family.example",
+		"ALFHEIM_RATE_LIMIT_LOOKUP":  "120",
+		"ALFHEIM_RATE_LIMIT_API":     "",
+		"ALFHEIM_HOST":               "alfheim.example.com",
+		"ALFHEIM_SIGNUP_ALLOWLIST":   "@family.example",
+		"INTEGRATIONS_ALLOWED_HOSTS": "192.168.1.0/24",
 	})
-	if len(got) != 2 || got["ALFHEIM_RATE_LIMIT_LOOKUP"] != "120" || got["ALFHEIM_SIGNUP_ALLOWLIST"] != "@family.example" {
-		t.Fatalf("carryForwardOperatorTuned() = %v, want the rate limit and the sign-up allowlist", got)
+	if len(got) != 3 || got["ALFHEIM_RATE_LIMIT_LOOKUP"] != "120" || got["ALFHEIM_SIGNUP_ALLOWLIST"] != "@family.example" ||
+		got["INTEGRATIONS_ALLOWED_HOSTS"] != "192.168.1.0/24" {
+		t.Fatalf("carryForwardOperatorTuned() = %v, want the rate limit, the sign-up allowlist and the plugin allowlist", got)
 	}
 }
 

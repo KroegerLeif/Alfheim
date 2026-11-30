@@ -11,20 +11,25 @@ import {
   StackAppsSection,
   UserAppsSection,
 } from '@/features/apps';
+import { LaunchersSection } from '@/features/launchers';
+import { NowPlayingWidget, useAlfiReady, withoutUnreadyAlfi } from '@/features/integrations';
 import { OperatorTelemetry } from '@/features/dashboard/components/OperatorTelemetry';
 import { AppItem } from '@/shared/types';
 
 /**
  * Root Dashboard View.
- * Renders live telemetry stats, interactive terminal log shell, and 3-tier application management:
+ * Renders live telemetry stats, interactive terminal log shell, and the app grid in this order:
  * 1. Tier 1 (Core Apps): Pre-built platform modules.
- * 2. Tier 2 (Stack Apps): Server-level YAML defined integrations.
- * 3. Tier 3 (User Links): User-bound custom bookmarks with full CRUD capabilities.
+ * 2. Household launchers: links the household's owners and admins manage for every member.
+ * 3. Tier 2 (Stack Apps): Server-level YAML defined integrations.
+ * 4. Tier 3 (User Links): User-bound custom bookmarks with full CRUD capabilities.
  */
 export default function DashboardPage() {
   const { t } = useTranslation();
   const { data: dashboard, isLoading, isError, refetch } = useDashboardApps();
   const { data: health } = useAppHealth();
+  // ALFI's tile stays hidden until chat has a healthy model block (#962).
+  const alfiReady = useAlfiReady();
 
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [editingApp, setEditingApp] = useState<AppItem | null>(null);
@@ -79,10 +84,16 @@ export default function DashboardPage() {
       <CoreAppsSection
         isLoading={isLoading}
         isError={isError}
-        apps={dashboard?.core}
+        apps={withoutUnreadyAlfi(dashboard?.core, alfiReady)}
         refetch={refetch}
         health={health?.apps}
       />
+
+      {/* NOW PLAYING: the household's LAN media servers (status and control only) */}
+      <NowPlayingWidget />
+
+      {/* HOUSEHOLD LAUNCHERS */}
+      <LaunchersSection />
 
       {/* TIER 2: STACK INTEGRATIONS */}
       <StackAppsSection

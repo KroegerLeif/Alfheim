@@ -1,4 +1,4 @@
-.PHONY: build run test lint clean docker-build
+.PHONY: build run test lint clean docker-build openapi
 
 APP_NAME=chat-backend
 BUILD_DIR=bin
@@ -14,6 +14,10 @@ run: build
 test:
 	@echo "Running tests..."
 	@go test -v ./...
+
+# Regenerates the committed contract; the apispec tests fail when it drifts.
+openapi:
+	@go run ./cmd/openapi api/openapi.yaml
 
 lint:
 	@echo "Running golangci-lint..."

@@ -22,9 +22,12 @@ sidebar:
 
 ## `install.sh` — Standalone Installer Bootstrap
 
-Root-level bootstrap for a new installation. Detects the host architecture,
-downloads the matching `alfheim-setup` release binary, verifies its SHA-256
-checksum, and hands over to the interactive wizard.
+Root-level bootstrap for a new installation. Detects the host OS (Linux or
+macOS) and architecture (`amd64`, `arm64`), downloads the matching
+`alfheim-setup_<os>_<arch>` release binary, verifies its SHA-256 checksum, and
+hands over to the interactive wizard. On macOS it first requires Docker Desktop
+or OrbStack with a working `docker compose` and stops with a clear error
+otherwise.
 
 ### Usage Syntax
 ```bash
@@ -43,6 +46,7 @@ curl -fsSL .../install.sh | bash -s -- --non-interactive --domain example.com --
 | `ALFHEIM_VERSION` | Release tag to install (default: `latest`) |
 | `ALFHEIM_CHANNEL` | `stable` (default) or `prerelease`. Pre-releases are never installed automatically. |
 | `ALFHEIM_REPO` | Source repository (default: `KroegerLeif/Alfheim`) |
+| `ALFHEIM_RELEASE_BASE_URL` | Download the release assets from this URL instead of the GitHub release of `ALFHEIM_VERSION`. Checksums are verified the same way. The installer end-to-end CI job uses it to serve assets built from the branch under test. |
 
 > **Full flag reference:** [`docs/reference/installer-cli.md`](./installer-cli.md).
 > **Design rationale:** [ADR 0004](../explanation/decisions/0004-standalone-go-tui-installer.md).
@@ -114,7 +118,18 @@ Gracefully stops and removes Docker containers across all workspace compose file
 ### Options & Flags
 | Flag | Description |
 | :--- | :--- |
-| `-v`, `--volumes` | Delete persistent Docker volumes (resets database states) |
+| `-v`, `--volumes` | Delete the named Docker volumes, the external networks and the `postgres-core` data directory `infrastructure/postgres/data` (resets database states) |
+
+`postgres-core` keeps its data in the bind mount `infrastructure/postgres/data`,
+which `docker compose down --volumes` does not touch. With `-v`, once the
+containers are down, `down.sh` deletes it from a short-lived container of the
+`postgres-core` image pinned in `infrastructure/compose.yml`
+(`--entrypoint rm`), because on Linux the files belong to the container's
+postgres user and a host `rm` would need root. It refuses to run, and exits
+non-zero, when that path resolves anywhere other than
+`<repository root>/infrastructure/postgres/data` (for example through a
+symlink). A data directory set with `ALFHEIM_DB_DATA_PATH` is never removed.
+Without `-v` the directory stays untouched.
 
 ---
 
@@ -185,6 +200,8 @@ rm ./pat.txt
 
 Generates cryptographically secure secrets (AES-256 chat encryption keys, Zitadel masterkey and admin password, database credentials) and populates `.env`.
 
+> **Development only.** `init-env.sh` prepares the `.env` of the local development stack (`scripts/up.sh`). A production `.env` always comes from `alfheim-setup`, and `scripts/test-prod-startup.sh` tests `compose.prod.yaml` against the `.env` that `alfheim-setup --dry-run` renders, not against this script's output.
+
 When `.env` already exists (and `--force` is not given), the script migrates legacy keys and replaces every secret-like key (`*PASSWORD*`, `*SECRET*`, `*TOKEN*`, `ZITADEL_MASTERKEY`) that still equals its `.env.example` placeholder. Values you changed are kept, mirrored keys (`S3_SECRET_KEY`, `ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORD`) follow their source, and only key names are printed. A second run changes nothing. Keys with an empty, `${...}` or `__PROVISIONED__` example value and `CHAT_ENCRYPTION_KEY_ID` are left alone. `scripts/tests/test-init-env.sh`, run by `verify.sh --security`, checks this. When `ZITADEL_BOOTSTRAP_PAT_EXPIRATIONDATE` is missing, empty or past, the script sets it to one week from now; Zitadel refuses an expired date when it creates its first instance again after the database was wiped.
 
 ### Usage Syntax
@@ -215,7 +232,7 @@ Executes automated linting, formatting, typechecking, and unit test suites acros
 | :--- | :--- |
 | `--python` | Runs Ruff check/format, `uv run ty check`, and `pytest` across Python backends |
 | `--go` | Runs `go vet`, `gofmt`, and `go test -race -cover ./...` across Go backends |
-| `--frontend` | Runs `pnpm check-types` (`tsc --noEmit`) and Vitest across frontends |
+| `--frontend` | Runs `pnpm check-types` (`tsc --noEmit`), ESLint and Vitest with coverage floors across frontends and `packages/shared` |
 | `--security` | Runs gitleaks, private key, `.env` and `TODO` checks, and the non-mutating pre-commit hooks; fails if gitleaks is not installed |
 | `--allow-missing-gitleaks` | With `--security`: warn instead of failing when gitleaks is not installed |
 

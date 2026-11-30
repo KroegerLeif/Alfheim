@@ -11,6 +11,7 @@ sidebar:
 
 ## 📋 Table of Contents
 - [Diagnostic Workflow & Cluster Status](#diagnostic-workflow--cluster-status)
+- [Installer Failures](#installer-failures)
 - [Caddy Ingress Gateway & Routing Issues](#caddy-ingress-gateway--routing-issues)
 - [Zitadel IAM & Token Verification Errors](#zitadel-iam--token-verification-errors)
 - [Household Authorization Errors](#household-authorization-errors)
@@ -38,6 +39,31 @@ docker logs --tail 100 -f alfheim_caddy
 ```bash
 ./scripts/diagnose-mcp.sh
 ```
+
+---
+
+## Installer Failures
+
+### Symptom 1: `preflight found N problem(s)`
+
+`alfheim-setup` checks the files, the compose configuration, the images for
+your architecture, the disk space and the DNS token before it writes anything.
+Fix every listed problem, then run the same command again; the installation
+root is unchanged. What each check means:
+[Preflight checks](../reference/installer-cli.md#preflight-checks).
+
+### Symptom 2: The install failed half way and left files behind
+
+A run that fails after writing its configuration ends with the list of files it
+wrote and one reset command. Either run that command to return the directory to
+its state before the run, or fix the reported problem and run `alfheim-setup`
+again, which reuses the written `.env` and its secrets. Details:
+[Recovering from a failed run](../reference/installer-cli.md#recovering-from-a-failed-run).
+
+### Symptom 3: `<service> is crash-looping`
+
+The container restarted 3 times while the installer waited for it. The error
+shows its last log lines; `docker logs <container>` shows more.
 
 ---
 

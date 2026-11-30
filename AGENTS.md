@@ -23,7 +23,7 @@ membership API confirms.
 | `apps/<name>` | Tier-2 apps: `backend/` (FastAPI or Go), `frontend/` (Next.js), `compose.yml` |
 | `packages/shared` | `@alfheim/shared`: UI primitives, i18n, auth, household context, assets |
 | `packages/backend-shared` | `backend_shared` Python package: auth, household checks, storage |
-| `packages/go-shared` | `alfheim/go-shared` Go module: JWT auth, HTTP middleware, database, logger |
+| `packages/go-shared` | `alfheim/go-shared` Go module: JWT auth, HTTP middleware, database, logger, household auth, crypto, netguard |
 | `tools/installer` | `alfheim-setup` (Go): install, update, backup, restore |
 | `infrastructure/` | Caddy, Postgres init, telemetry, dev compose files |
 | `docs/` | Diátaxis docs; `en/` is the source of truth, `de/` is translated |
@@ -36,7 +36,7 @@ membership API confirms.
 pnpm install                        # JS workspace (pnpm 11)
 uv sync --all-packages --all-groups # Python workspace
 ./scripts/up.sh                     # staged local stack boot (-b rebuilds images)
-./scripts/verify.sh --frontend      # tsc --noEmit + Vitest for every frontend
+./scripts/verify.sh --frontend      # tsc --noEmit, ESLint, Vitest with coverage floors
 ./scripts/verify.sh --python        # ruff, ruff format, ty, pytest (95 % per app backend)
 ./scripts/verify.sh --go            # gofmt, go vet, go test -race
 ./scripts/verify.sh --security      # secret scans and non-mutating pre-commit checks

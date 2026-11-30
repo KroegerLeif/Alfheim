@@ -44,7 +44,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Go 1.27
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: '1.27.4'
           cache-dependency-path: '${{ matrix.service }}/go.sum'
@@ -61,6 +61,17 @@ jobs:
           version: v2.15.0
           working-directory: ${{ matrix.service }}
           args: --enable-only revive
+
+      # Committed OpenAPI contract (ADR 0011): regenerate and fail on drift.
+      # The apispec tests catch the same drift; this step names the fix.
+      - name: Check OpenAPI Spec Drift
+        if: hashFiles(format('{0}/api/openapi.yaml', matrix.service)) != ''
+        run: |
+          make openapi
+          git diff --exit-code -- api/openapi.yaml || {
+            echo "::error::api/openapi.yaml is out of date; run 'make openapi' in ${{ matrix.service }}"
+            exit 1
+          }
 
       # Tests with the race detector and the module's coverage gate (#813).
       # The gates live in scripts/check-go-coverage.sh, shared with verify.sh.
@@ -81,7 +92,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Go 1.27
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: '1.27.4'
           cache-dependency-path: 'tools/installer/go.sum'

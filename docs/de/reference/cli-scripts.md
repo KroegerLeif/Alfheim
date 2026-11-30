@@ -109,7 +109,18 @@ Stoppt und entfernt Docker-Container ordnungsgemäß in allen Workspace-Compose-
 ### Optionen & Flags
 | Flag | Beschreibung |
 | :--- | :--- |
-| `-v`, `--volumes` | Persistente Docker-Volumes löschen (setzt Datenbankzustände zurück) |
+| `-v`, `--volumes` | Die benannten Docker-Volumes, die externen Netzwerke und das `postgres-core`-Datenverzeichnis `infrastructure/postgres/data` löschen (setzt Datenbankzustände zurück) |
+
+`postgres-core` speichert seine Daten im Bind-Mount `infrastructure/postgres/data`,
+den `docker compose down --volumes` nicht anfasst. Mit `-v` löscht `down.sh` ihn,
+sobald die Container gestoppt sind, aus einem kurzlebigen Container des in
+`infrastructure/compose.yml` gepinnten `postgres-core`-Images
+(`--entrypoint rm`), weil die Dateien unter Linux dem postgres-Benutzer des
+Containers gehören und ein `rm` auf dem Host Root bräuchte. Es verweigert die
+Löschung und endet mit einem Fehlercode, wenn der Pfad auf etwas anderes als
+`<Repository-Root>/infrastructure/postgres/data` zeigt (etwa über einen
+Symlink). Ein mit `ALFHEIM_DB_DATA_PATH` gesetztes Datenverzeichnis wird nie
+gelöscht. Ohne `-v` bleibt das Verzeichnis unverändert.
 
 ---
 
@@ -187,7 +198,7 @@ Führt automatisierte Linting-, Formatierungs-, Typprüf- und Unit-Test-Suites i
 | :--- | :--- |
 | `--python` | Führt Ruff-Check/Format, `uv run ty check` und `pytest` in Python-Backends aus |
 | `--go` | Führt `go vet`, `gofmt` und `go test -race -cover ./...` in Go-Backends aus |
-| `--frontend` | Führt `pnpm check-types` (`tsc --noEmit`) und Vitest in Frontends aus |
+| `--frontend` | Führt `pnpm check-types` (`tsc --noEmit`), ESLint und Vitest mit Coverage-Untergrenzen in Frontends und `packages/shared` aus |
 | `--security` | Führt gitleaks, die Prüfungen auf private Schlüssel, `.env` und `TODO` sowie die nicht verändernden pre-commit-Hooks aus; schlägt fehl, wenn gitleaks nicht installiert ist |
 | `--allow-missing-gitleaks` | Mit `--security`: warnen statt fehlschlagen, wenn gitleaks nicht installiert ist |
 

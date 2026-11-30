@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime"
 	"strings"
 	"time"
 
@@ -29,7 +30,20 @@ const dockerSocketGIDKey = "DOCKER_SOCKET_GID"
 
 // detectDockerSocketGID reads the socket's owning group from the host.
 func detectDockerSocketGID() (string, error) {
-	return system.DockerSocketGID(os.Stat, system.DockerSocketPath, system.GroupFilePath)
+	return dockerSocketGIDFor(runtime.GOOS, func() (string, error) {
+		return system.DockerSocketGID(os.Stat, system.DockerSocketPath, system.GroupFilePath)
+	})
+}
+
+// dockerSocketGIDFor returns the socket group for goos. On macOS the
+// containers reach the socket inside the Docker Desktop or OrbStack VM,
+// where root's group owns it, not the host file a detection would stat, so
+// the group is always 0 there.
+func dockerSocketGIDFor(goos string, detect func() (string, error)) (string, error) {
+	if goos == "darwin" {
+		return "0", nil
+	}
+	return detect()
 }
 
 // envRepair is one planned change to .env.

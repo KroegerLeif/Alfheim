@@ -2,7 +2,8 @@
 # ==============================================================================
 # alfheim: Production Stack Preflight & Startup Smoke-Test Runner
 # ==============================================================================
-# Validates compose.prod.yaml configuration, host volume mount parity,
+# Renders the production .env with alfheim-setup (the env users actually get),
+# validates compose.prod.yaml against it for the Lean Core and for every app,
 # launches core infrastructure (postgres-core, zitadel, caddy, storage, telemetry),
 # polls healthcheck states, asserts DNS resolution, and performs clean teardown.
 #
@@ -11,6 +12,10 @@
 #   ./scripts/test-prod-startup.sh --keep        # Keep test containers running
 #   ./scripts/test-prod-startup.sh --timeout 120 # Custom timeout in seconds
 #   ./scripts/test-prod-startup.sh --bind-mounts # Same run, data in host directories
+#
+# Requires Go to build alfheim-setup from tools/installer, unless
+# ALFHEIM_SETUP_BIN points at a built binary. The repository's own .env is
+# never read or written.
 # ==============================================================================
 
 set -euo pipefail
@@ -45,6 +50,11 @@ KEEP_CONTAINERS=false
 BIND_MOUNTS=false
 BIND_ROOT=""
 TIMEOUT=180
+# WORK_DIR holds the alfheim-setup binary and the rendered env files; ENV_FILE
+# is the one the stack is started with, once it exists.
+WORK_DIR=""
+ENV_FILE=""
+SETUP_BIN=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -128,13 +138,117 @@ cleanup() {
   spin_stop
   if [[ "${KEEP_CONTAINERS}" == "false" ]]; then
     log_info "Tearing down core smoke-test containers..."
-    docker compose -f "${COMPOSE_FILE}" down -v >/dev/null 2>&1 || true
+    if [[ -n "${ENV_FILE}" ]]; then
+      compose down -v >/dev/null 2>&1 || true
+    fi
     log_success "Cleaned up test containers and networks"
     remove_bind_root
+    [[ -n "${WORK_DIR}" ]] && rm -rf "${WORK_DIR}"
   else
-    log_warn "Containers left running (--keep specified)"
+    log_warn "Containers left running (--keep specified); their env file is ${ENV_FILE}"
   fi
   exit "${exit_code}"
+}
+
+# compose runs docker compose against compose.prod.yaml with the env file
+# alfheim-setup rendered, never the repository's own .env.
+compose() {
+  docker compose --env-file "${ENV_FILE}" -f "${COMPOSE_FILE}" "$@"
+}
+
+# build_setup builds alfheim-setup from this checkout, so the smoke test
+# validates the env the installer under test ships.
+build_setup() {
+  if [[ -n "${ALFHEIM_SETUP_BIN:-}" ]]; then
+    SETUP_BIN="${ALFHEIM_SETUP_BIN}"
+    return 0
+  fi
+  if ! command -v go >/dev/null 2>&1; then
+    log_error "Go is needed to build alfheim-setup (or set ALFHEIM_SETUP_BIN to a built binary)."
+    exit 1
+  fi
+  SETUP_BIN="${WORK_DIR}/alfheim-setup"
+  (cd "${REPO_ROOT}/tools/installer" && go build -o "${SETUP_BIN}" ./cmd/alfheim-setup)
+}
+
+# render_env renders a .env with `alfheim-setup --dry-run` for an empty
+# installation root (which sees this checkout's compose.prod.yaml and
+# infrastructure/ through symlinks, and is never written to) and prints the
+# path of the rendered file. A dry run applies the same .env repairs as an
+# update, so this is the file an installed or upgraded host runs with.
+render_env() {
+  local label="$1"; shift
+  local root="${WORK_DIR}/${label}/root" tmp="${WORK_DIR}/${label}/tmp" out
+  mkdir -p "${root}" "${tmp}"
+  ln -s "${COMPOSE_FILE}" "${root}/compose.prod.yaml"
+  ln -s "${REPO_ROOT}/infrastructure" "${root}/infrastructure"
+  if ! TMPDIR="${tmp}" "${SETUP_BIN}" --dry-run --non-interactive --install-dir "${root}" \
+      --domain alfheim.example.test --admin-email ops@example.test "$@" \
+      > "${WORK_DIR}/${label}/setup.log" 2>&1; then
+    log_error "alfheim-setup --dry-run failed for ${label}:"
+    cat "${WORK_DIR}/${label}/setup.log" >&2
+    exit 1
+  fi
+  out="$(find "${tmp}" -maxdepth 1 -type d -name 'alfheim-dry-run-*' | head -n 1)"
+  if [[ -z "${out}" || ! -f "${out}/.env" ]]; then
+    log_error "alfheim-setup rendered no .env for ${label} (see ${WORK_DIR}/${label}/setup.log)"
+    exit 1
+  fi
+  printf '%s\n' "${out}/.env"
+}
+
+# assert_env_ordered fails when a value interpolates a variable the file only
+# assigns further down. Compose resolves a .env top to bottom, so such a
+# reference silently becomes empty (issue #442). Single-quoted values are
+# literal and skipped.
+assert_env_ordered() {
+  local env_file="$1" label="$2" problems
+  problems="$(awk -v q="'" '
+    /^[[:space:]]*(#|$)/ { next }
+    {
+      line = $0
+      sub(/^export[[:space:]]+/, "", line)
+      eq = index(line, "=")
+      if (eq == 0) next
+      key = substr(line, 1, eq - 1)
+      value = substr(line, eq + 1)
+      if (substr(value, 1, 1) != q) {
+        rest = value
+        while (match(rest, /\$\{?[A-Za-z_][A-Za-z0-9_]*/)) {
+          name = substr(rest, RSTART, RLENGTH)
+          gsub(/[${]/, "", name)
+          if (!(name in assigned)) print "  " key " uses " name " before it is assigned"
+          rest = substr(rest, RSTART + RLENGTH)
+        }
+      }
+      assigned[key] = 1
+    }' "${env_file}")"
+  if [[ -n "${problems}" ]]; then
+    log_error "The ${label} .env references variables before assigning them:"
+    echo "${problems}" >&2
+    exit 1
+  fi
+  log_success "${label}: every variable is assigned before it is used"
+}
+
+# assert_compose_config fails unless `docker compose config` accepts the
+# env file without a single "variable is not set" warning, with the compose
+# profiles that env file enables.
+assert_compose_config() {
+  local env_file="$1" label="$2" profiles output
+  profiles="$(sed -n 's/^COMPOSE_PROFILES=//p' "${env_file}" | tail -n 1)"
+  if ! output="$(COMPOSE_PROFILES="${profiles}" docker compose --env-file "${env_file}" \
+      -f "${COMPOSE_FILE}" config --quiet 2>&1)"; then
+    log_error "docker compose config rejected the ${label} .env:"
+    echo "${output}" >&2
+    exit 1
+  fi
+  if grep -q "variable is not set" <<<"${output}"; then
+    log_error "The ${label} .env leaves variables unset (profiles: ${profiles:-none}):"
+    grep "variable is not set" <<<"${output}" >&2
+    exit 1
+  fi
+  log_success "${label}: compose.prod.yaml resolves without unset variables (profiles: ${profiles:-none})"
 }
 
 # remove_bind_root deletes the host data directories of a --bind-mounts run.
@@ -278,18 +392,29 @@ if [[ "${BIND_MOUNTS}" == "true" ]]; then
   prepare_bind_mounts
 fi
 
-log_info "Ensuring environment file exists and legacy variables are migrated..."
-"${REPO_ROOT}/scripts/init-env.sh" --auto
+WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/alfheim-smoke-XXXXXX")"
+log_info "Building alfheim-setup from tools/installer..."
+build_setup
+log_success "alfheim-setup ready: ${SETUP_BIN}"
+
+log_info "Rendering the production .env with alfheim-setup --dry-run..."
+LEAN_ENV="$(render_env lean-core --tls internal --apps none)"
+ALL_ENV="$(render_env all-apps --tls internal --apps all)"
+# The stack below serves this checkout's Caddyfile over plain HTTP on port 80,
+# so it starts with a DNS-01 strategy's env, whose CADDY_TLS_DIRECTIVE is
+# empty. A dry run never calls the DNS provider, so the token is a stand-in.
+ENV_FILE="$(render_env boot --tls hetzner --api-token smoke-test-token --apps all)"
+
+for pair in "Lean Core:${LEAN_ENV}" "All apps:${ALL_ENV}" "Boot:${ENV_FILE}"; do
+  assert_env_ordered "${pair#*:}" "${pair%%:*}"
+  assert_compose_config "${pair#*:}" "${pair%%:*}"
+done
 
 # compose.prod.yaml requires DOCKER_SOCKET_GID for the socket proxy.
-if ! ensure_docker_socket_gid "${REPO_ROOT}/.env"; then
+if ! ensure_docker_socket_gid "${ENV_FILE}"; then
   log_error "DOCKER_SOCKET_GID is missing from .env and the host docker group id could not be detected."
   exit 1
 fi
-
-log_info "Validating compose syntax with 'docker compose config'..."
-docker compose -f "${COMPOSE_FILE}" config --quiet
-log_success "compose.prod.yaml syntax is valid"
 
 log_info "Verifying host-mounted config files exist..."
 # Zitadel is configured entirely through environment variables and needs no
@@ -326,7 +451,7 @@ for net in "${ALL_PROD_NETWORKS[@]}"; do
 done
 
 log_info "Launching postgres-core and rustfs..."
-docker compose -f "${COMPOSE_FILE}" up -d postgres-core rustfs victoriametrics victorialogs otel-collector
+compose up -d postgres-core rustfs victoriametrics victorialogs otel-collector
 
 wait_for_health "alfheim_postgres_core" "PostgreSQL Core Database" 60
 wait_for_health "alfheim_rustfs" "RustFS Central Storage" 30
@@ -343,7 +468,7 @@ fi
 
 prepare_zitadel_machinekey
 log_info "Launching Zitadel Identity Provider (bootstraps first instance on cold start)..."
-docker compose -f "${COMPOSE_FILE}" up -d zitadel
+compose up -d zitadel
 
 wait_for_health "alfheim_zitadel" "Zitadel Identity Provider" "${TIMEOUT}"
 
@@ -351,10 +476,10 @@ wait_for_health "alfheim_zitadel" "Zitadel Identity Provider" "${TIMEOUT}"
 # Caddyfile under test may use a module (rate_limit) that an older release
 # image lacks, and the image and the Caddyfile ship together.
 log_info "Building the Caddy image from infrastructure/caddy..."
-docker compose -f "${COMPOSE_FILE}" build caddy
+compose build caddy
 
 log_info "Launching Caddy Ingress Gateway..."
-docker compose -f "${COMPOSE_FILE}" up -d caddy
+compose up -d caddy
 
 wait_for_health "alfheim_caddy" "Caddy Ingress Gateway" 30
 

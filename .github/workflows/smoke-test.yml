@@ -12,6 +12,8 @@ on:
       - 'compose*.yaml'
       - 'Dockerfile*'
       - '**/Dockerfile*'
+      - 'tools/installer/**'
+      - 'install.sh'
       - '.github/workflows/smoke-test.yml'
   pull_request:
     branches:
@@ -24,6 +26,8 @@ on:
       - 'compose*.yaml'
       - 'Dockerfile*'
       - '**/Dockerfile*'
+      - 'tools/installer/**'
+      - 'install.sh'
       - '.github/workflows/smoke-test.yml'
   workflow_dispatch:
 
@@ -41,6 +45,13 @@ jobs:
     steps:
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # test-prod-startup.sh builds alfheim-setup to render the .env it tests.
+      - name: Set up Go 1.27
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.4'
+          cache-dependency-path: 'tools/installer/go.sum'
 
       - name: Create External Gateway Network
         run: docker network create gateway-net || true
@@ -78,3 +89,117 @@ jobs:
 
       - name: Production Core Stack Smoke Test (data in host directories)
         run: ./scripts/test-prod-startup.sh --bind-mounts
+
+  # The path a real operator takes (issue #444): install.sh downloads and
+  # verifies alfheim-setup and the stack assets, then the two-phase bootstrap
+  # runs to a healthy Lean Core. The release assets are built from this
+  # branch and served locally; the container images are those of the latest
+  # release, since branch images are never published.
+  installer-e2e:
+    name: Installer End-to-End (install.sh, re-run, apps enable)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      DIST: ${{ github.workspace }}/../dist
+      ROOT: ${{ github.workspace }}/../alfheim-root
+      SETUP_ARGS: >-
+        --non-interactive --domain alfheim.example.test --tls internal
+        --admin-email ops@example.test --image-tag latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go 1.27
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.4'
+          cache-dependency-path: 'tools/installer/go.sum'
+
+      # Mirrors release.yml's build-installer and "Stage Standalone Install
+      # Assets" steps, so install.sh verifies everything against SHA256SUMS.
+      - name: Stage Release Assets From This Branch
+        run: |
+          set -euo pipefail
+          mkdir -p "${DIST}" "${ROOT}"
+          (cd tools/installer && CGO_ENABLED=0 go build -trimpath \
+            -o "${DIST}/alfheim-setup_linux_amd64" ./cmd/alfheim-setup)
+          cp compose.prod.yaml "${DIST}/compose.prod.yaml"
+          cp infrastructure/telemetry/collector/config.yaml "${DIST}/otelcol-config.yaml"
+          cp infrastructure/postgres/init-multiple-dbs.sh "${DIST}/init-multiple-dbs.sh"
+          cp infrastructure/telemetry/vector/vector.toml "${DIST}/vector.toml"
+          cp infrastructure/telemetry/victoriametrics/scrape.yml "${DIST}/victoriametrics-scrape.yml"
+          cp scripts/verify-stack.sh "${DIST}/verify-stack.sh"
+          (cd "${DIST}" && sha256sum -- * > SHA256SUMS)
+          # A background process started here is not guaranteed to outlive the
+          # step, so each install step calls this helper: it starts the asset
+          # server unless it already answers, then waits until it does.
+          cat > "${RUNNER_TEMP}/assets-server.sh" <<'SH'
+          set -euo pipefail
+          if ! curl -fsS -o /dev/null http://127.0.0.1:8765/SHA256SUMS; then
+            nohup setsid python3 -m http.server 8765 --bind 127.0.0.1 --directory "${DIST}" \
+              >> "${RUNNER_TEMP}/assets-server.log" 2>&1 < /dev/null &
+          fi
+          for _ in $(seq 1 30); do
+            curl -fsS -o /dev/null http://127.0.0.1:8765/SHA256SUMS && exit 0
+            sleep 1
+          done
+          echo "asset server did not come up"; cat "${RUNNER_TEMP}/assets-server.log"; exit 1
+          SH
+          # The installer reaches Zitadel through Caddy by host name.
+          echo "127.0.0.1 alfheim.example.test auth.alfheim.example.test" | sudo tee -a /etc/hosts
+
+      # alfheim-setup runs as root, like on a fresh server, so it can hand
+      # the Zitadel machinekey directory to the container user.
+      - name: Lean Core Install With install.sh
+        working-directory: ${{ github.workspace }}/../alfheim-root
+        run: |
+          bash "${RUNNER_TEMP}/assets-server.sh"
+          # shellcheck disable=SC2086 # SETUP_ARGS is a word list on purpose.
+          sudo ALFHEIM_RELEASE_BASE_URL=http://127.0.0.1:8765 ALFHEIM_VERSION=v0.0.0-ci \
+            bash "${GITHUB_WORKSPACE}/install.sh" ${SETUP_ARGS}
+          test -f .alfheim.installed
+
+      # Issue #443: a .env without the completion marker must converge again.
+      - name: Re-run Over a Dirtied Root
+        working-directory: ${{ github.workspace }}/../alfheim-root
+        run: |
+          bash "${RUNNER_TEMP}/assets-server.sh"
+          sudo rm -f .alfheim.installed
+          # shellcheck disable=SC2086 # SETUP_ARGS is a word list on purpose.
+          sudo ALFHEIM_RELEASE_BASE_URL=http://127.0.0.1:8765 ALFHEIM_VERSION=v0.0.0-ci \
+            bash "${GITHUB_WORKSPACE}/install.sh" ${SETUP_ARGS}
+          test -f .alfheim.installed
+
+      - name: Enable Chores and Check Its Route
+        run: |
+          set -euo pipefail
+          sudo "${DIST}/alfheim-setup_linux_amd64" apps enable chores --install-dir "${ROOT}"
+          read -r code location < <(curl -sk -o /dev/null -w '%{http_code} %{redirect_url}\n' \
+            https://alfheim.example.test/chores/)
+          echo "GET /chores/ -> ${code} ${location}"
+          case "${code}" in
+            2??) ;;
+            3??) [[ "${location}" == *"/chores"* ]] || { echo "chores redirects away from /chores"; exit 1; } ;;
+            *) echo "chores is not served"; exit 1 ;;
+          esac
+          for c in chores-backend chores-frontend; do
+            state="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "${c}")"
+            echo "${c}: ${state}"
+            [[ "${state}" == "healthy" || "${state}" == "running" ]]
+          done
+
+      - name: Show Stack State on Failure
+        if: failure()
+        run: |
+          docker ps -a
+          for c in $(docker ps -a --format '{{.Names}}'); do
+            echo "::group::${c}"; docker logs --tail 80 "${c}" 2>&1 || true; echo "::endgroup::"
+          done
+
+      - name: Tear Down
+        if: always()
+        working-directory: ${{ github.workspace }}/../alfheim-root
+        run: |
+          if [[ -f compose.prod.yaml ]]; then
+            sudo docker compose -f compose.prod.yaml down -v --remove-orphans || true
+          fi

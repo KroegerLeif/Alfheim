@@ -15,7 +15,7 @@ Managing a multi-container monorepo with isolated microservices requires central
 ```
 scripts/
 ├── setup-env.sh            # Pre-flight environment variable generator & validator
-├── init-env.sh             # Cryptographic secret generator & legacy variable migrator
+├── init-env.sh             # Development .env generator & legacy variable migrator (dev stack only)
 ├── up.sh                   # Staged multi-zone platform boot orchestrator
 ├── down.sh                 # Platform shutdown & volume cleanup script
 ├── seed.sh                 # Database test data seeding utility
@@ -25,7 +25,7 @@ scripts/
 ├── check-frontend-runtime-config.sh  # Fails a build that leaked OIDC config into static output
 ├── check-markdown-links.py # Fails CI on a broken relative link in any Markdown file
 ├── sync-versions.sh        # Checks or rewrites every stack version pin from versions.json
-├── test-prod-startup.sh    # Preflight/smoke-test harness for `compose.prod.yaml`
+├── test-prod-startup.sh    # Smoke test of `compose.prod.yaml` with the .env alfheim-setup renders
 ├── test-gateway-hardening.sh  # Caddy rate-limit (429) and enforced-CSP checks
 ├── install-hooks.sh        # Installs the repo's git hooks
 └── hooks/                  # Git hook scripts installed by install-hooks.sh
@@ -54,14 +54,14 @@ Orchestrates platform startup in ordered dependency stages to prevent race condi
 Stops and removes active Docker compose service containers across all stages.
 * **Usage**: `./scripts/down.sh [OPTIONS]`
 * **Key Flags**:
-  * `-v`, `--volumes`: Delete persistent Docker volumes (resets database states).
+  * `-v`, `--volumes`: Delete the named Docker volumes, the external networks and the `postgres-core` bind mount `infrastructure/postgres/data` (resets database states). The bind mount is removed from a short-lived container of the pinned `postgres-core` image, so no host root is needed, and only when it resolves to exactly `<repo root>/infrastructure/postgres/data`. Without `-v` it is kept. `scripts/tests/test-down-postgres-data.sh` (run by `verify.sh --security`) checks both cases.
 
 #### 3. `seed.sh` — Database Seeding
 Populates relational databases with mock households, users, pantry items, shopping lists, chores, and maintenance routines.
 * **Usage**: `./scripts/seed.sh`
 
 #### 4. `init-env.sh` — Secret Initialization & Registry Resolution
-Generates `.env` files from `.env.example` with cryptographic secrets and dynamic image registry/repository resolution.
+Generates the development `.env` from `.env.example` with cryptographic secrets and dynamic image registry/repository resolution. Production installs get their `.env` from `alfheim-setup` instead.
 * **Usage**: `./scripts/init-env.sh [OPTIONS]`
 * **Key Flags**:
   * `-a`, `--auto`: Non-interactive environment setup.
@@ -80,7 +80,7 @@ Executes comprehensive linting, type-checking, formatting, and test suites acros
 * **Flags**:
   * `--python`: Runs Ruff linter/formatter, `uv run ty check`, and `pytest` across Python microservices.
   * `--go`: Runs `go vet`, `golangci-lint`, and `go test -race -cover ./...` across Go backends.
-  * `--frontend`: Runs `pnpm check-types` (`tsc --noEmit`) and Vitest test suites across frontend applications.
+  * `--frontend`: Runs `pnpm check-types` (`tsc --noEmit`), ESLint and Vitest with coverage floors across frontend applications and `packages/shared`.
   * `--security`: Executes security scanners (e.g., bandit, trivy).
 
 #### 7. `verify-stack.sh` — Running-Stack Verification

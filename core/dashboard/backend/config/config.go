@@ -8,8 +8,10 @@ import (
 	"strings"
 	"time"
 
+	"alfheim/go-shared/crypto"
 	"alfheim/go-shared/db"
 	"alfheim/go-shared/httpmw"
+	"alfheim/go-shared/netguard"
 )
 
 // Config encapsulates all backend service configurations.
@@ -24,6 +26,42 @@ type Config struct {
 	// the installation runs, or "all" when the variable is unset (the
 	// installer default for installations from before the Lean Core).
 	EnabledApps string
+	Household   HouseholdConfig
+	// Integrations configures the typed plugin framework (ADR 0010).
+	Integrations IntegrationsConfig
+}
+
+// IntegrationsConfig holds the settings of the typed plugins: the key that
+// encrypts their credentials and the operator's outbound allowlist.
+type IntegrationsConfig struct {
+	// EncryptionKey is the raw 32-byte AES-256 key decoded from
+	// INTEGRATIONS_ENCRYPTION_KEY (base64). Empty means credentials can be
+	// neither stored nor read; the dashboard still starts (fail closed for
+	// secrets only). A set but malformed key fails startup.
+	EncryptionKey []byte
+	// EncryptionKeyID is INTEGRATIONS_ENCRYPTION_KEY_ID (default "v1"), stored
+	// with each row so keys can be rotated.
+	EncryptionKeyID string
+	// AllowedHosts is INTEGRATIONS_ALLOWED_HOSTS, the comma-separated netguard
+	// allowlist of private hosts, IP addresses and CIDR ranges plugins may
+	// reach. Empty allows public destinations only.
+	AllowedHosts string
+	// Principal holds the client credentials of the alfheim-integrations
+	// machine user (#958) that plugin actions run as.
+	Principal PrincipalConfig
+	// ChoresURL is INTEGRATIONS_CHORES_URL, the chores backend that plugin
+	// actions call through its public API (default http://chores-backend:8000).
+	ChoresURL string
+}
+
+// HouseholdConfig locates core/household's internal membership API, which
+// confirms the household of household-scoped routes such as launchers.
+type HouseholdConfig struct {
+	// InternalURL is HOUSEHOLD_INTERNAL_URL (default http://household-backend:8080).
+	InternalURL string
+	// InternalToken is ALFHEIM_INTERNAL_TOKEN, the shared service-to-service secret.
+	// Required: without it every household-scoped request would fail with 503.
+	InternalToken string
 }
 
 // DatabaseConfig holds PostgreSQL connection configuration settings. It is the
@@ -100,9 +138,50 @@ func Load() (*Config, error) {
 		CORS: CORSConfig{
 			AllowedOrigins: corsOrigins,
 		},
+		Household: HouseholdConfig{
+			InternalURL:   strings.TrimRight(getEnv("HOUSEHOLD_INTERNAL_URL", "http://household-backend:8080"), "/"),
+			InternalToken: getEnv("ALFHEIM_INTERNAL_TOKEN", ""),
+		},
 	}
 
+	if strings.TrimSpace(cfg.Household.InternalToken) == "" {
+		return nil, fmt.Errorf("ALFHEIM_INTERNAL_TOKEN is required to verify household membership")
+	}
+
+	integrations, err := loadIntegrations()
+	if err != nil {
+		return nil, err
+	}
+	cfg.Integrations = integrations
+
 	return cfg, nil
+}
+
+// loadIntegrations reads the INTEGRATIONS_* variables. A malformed key or
+// allowlist fails startup instead of silently weakening the boundary.
+func loadIntegrations() (IntegrationsConfig, error) {
+	out := IntegrationsConfig{
+		EncryptionKeyID: strings.TrimSpace(getEnv("INTEGRATIONS_ENCRYPTION_KEY_ID", "v1")),
+		AllowedHosts:    strings.TrimSpace(os.Getenv("INTEGRATIONS_ALLOWED_HOSTS")),
+		ChoresURL:       strings.TrimRight(getEnv("INTEGRATIONS_CHORES_URL", "http://chores-backend:8000"), "/"),
+		Principal: PrincipalConfig{
+			PrincipalID:  strings.TrimSpace(os.Getenv("INTEGRATIONS_PRINCIPAL_ID")),
+			ClientID:     strings.TrimSpace(os.Getenv("INTEGRATIONS_CLIENT_ID")),
+			ClientSecret: strings.TrimSpace(os.Getenv("INTEGRATIONS_CLIENT_SECRET")),
+			ProjectID:    strings.TrimSpace(os.Getenv("ZITADEL_PROJECT_ID")),
+		},
+	}
+	if raw := strings.TrimSpace(os.Getenv("INTEGRATIONS_ENCRYPTION_KEY")); raw != "" {
+		key, err := crypto.DecodeKey(raw)
+		if err != nil {
+			return IntegrationsConfig{}, fmt.Errorf("INTEGRATIONS_ENCRYPTION_KEY: %w", err)
+		}
+		out.EncryptionKey = key
+	}
+	if _, err := netguard.New(out.AllowedHosts); err != nil {
+		return IntegrationsConfig{}, fmt.Errorf("INTEGRATIONS_ALLOWED_HOSTS: %w", err)
+	}
+	return out, nil
 }
 
 func getEnv(key, fallback string) string {

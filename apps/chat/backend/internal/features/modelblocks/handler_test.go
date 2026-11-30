@@ -14,13 +14,12 @@ import (
 	"github.com/google/uuid"
 
 	"alfheim/chat/internal/features/modelblocks"
-	"alfheim/chat/internal/shared/householdclient"
 	"alfheim/chat/internal/shared/llm"
-	"alfheim/chat/internal/shared/middleware"
 	"alfheim/go-shared/auth"
+	"alfheim/go-shared/household"
 )
 
-// testHouseholdID is the verified household injected by the fake auth middleware.
+// testHouseholdID is the verified household injected by the fake auth household.
 const testHouseholdID = "11111111-1111-1111-1111-111111111111"
 
 // withClaims returns a fake auth middleware that injects fixed UserClaims into the
@@ -30,7 +29,7 @@ func withClaims(claims *auth.UserClaims) func(http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			ctx := context.WithValue(r.Context(), auth.UserContextKey, claims)
 			if claims != nil {
-				ctx = middleware.ContextWithHousehold(ctx, &middleware.HouseholdContext{HouseholdID: uuid.MustParse(testHouseholdID), Role: householdclient.RoleOwner, Subject: claims.Subject})
+				ctx = household.ContextWithHousehold(ctx, &household.HouseholdContext{HouseholdID: uuid.MustParse(testHouseholdID), Role: household.RoleOwner, Subject: claims.Subject})
 			}
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
@@ -39,7 +38,7 @@ func withClaims(claims *auth.UserClaims) func(http.Handler) http.Handler {
 
 func newTestRouter(svc modelblocks.Service, claims *auth.UserClaims) http.Handler {
 	r := chi.NewRouter()
-	handler := modelblocks.NewHandler(svc)
+	handler := modelblocks.NewHandler(svc, testLogger())
 	handler.RegisterRoutes(r, withClaims(claims))
 	return r
 }
@@ -138,7 +137,7 @@ func TestHandler_CreateRejectsMissingHouseholdForSharedVisibility(t *testing.T) 
 	svc := newTestService(repo)
 	// Claims but no verified household context (RequireHousehold not applied).
 	r := chi.NewRouter()
-	modelblocks.NewHandler(svc).RegisterRoutes(r, func(next http.Handler) http.Handler {
+	modelblocks.NewHandler(svc, testLogger()).RegisterRoutes(r, func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 			ctx := context.WithValue(req.Context(), auth.UserContextKey, &auth.UserClaims{Subject: "user-1"})
 			next.ServeHTTP(w, req.WithContext(ctx))
@@ -387,6 +386,12 @@ func (e *errorModelBlockService) TriggerHealthCheck(ctx context.Context, userID,
 }
 func (e *errorModelBlockService) DiscoverModels(ctx context.Context, req modelblocks.DiscoverRequest) (modelblocks.DiscoverResponse, error) {
 	return modelblocks.DiscoverResponse{}, e.err
+}
+func (e *errorModelBlockService) HouseholdDefault(ctx context.Context, userID, householdID string) (modelblocks.ResponseDTO, error) {
+	return modelblocks.ResponseDTO{}, e.err
+}
+func (e *errorModelBlockService) SaveHouseholdDefault(ctx context.Context, userID, householdID string, req modelblocks.HouseholdDefaultRequest) (modelblocks.ResponseDTO, bool, error) {
+	return modelblocks.ResponseDTO{}, false, e.err
 }
 func (e *errorModelBlockService) EnsureBootstrap(ctx context.Context, seed modelblocks.BootstrapSeed) error {
 	return e.err

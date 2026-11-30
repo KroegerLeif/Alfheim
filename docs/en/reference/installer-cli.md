@@ -31,6 +31,15 @@ Arguments after `--` are forwarded to the binary:
 curl -fsSL .../install.sh | bash -s -- --non-interactive --domain example.com --tls internal
 ```
 
+The same command installs on Linux (`amd64`, `arm64`) and on macOS (Apple
+silicon and Intel). On macOS, `install.sh` requires Docker Desktop or OrbStack
+with a working `docker compose` and stops with an error before downloading
+anything when it is missing. The containers run in that tool's Linux VM, so the
+installer checks the `linux/<arch>` images and treats the machinekey directory
+and `DOCKER_SOCKET_GID` (always `0`) the way that VM needs. Keep the default
+named volumes on macOS; the `--*-data-path` host directories are only checked
+for Linux ownership.
+
 ---
 
 ## Mode flags
@@ -153,6 +162,74 @@ The mode is detected from the installation directory, not chosen by a flag.
 
 ---
 
+## Install stages
+
+An install or reconfigure prints a numbered stage header, such as
+`[2/6] Preflight`, before each stage:
+
+| Stage | What happens | Writes to the installation root |
+| :--- | :--- | :--- |
+| Rendering the configuration | `.env` and the Caddyfile are rendered into a private temporary directory. Values from an existing `.env` are carried forward, and the repairs `update` applies to an old `.env` are applied to the rendered file. | No |
+| Preflight | Every check below runs, and all failures are reported together. | No |
+| Writing the configuration | `.env` and the Caddyfile are copied into the root (existing copies are backed up to `.alfheim-backups/<UTC timestamp>/` first). With `--tls internal`, the local root CA is created. | Yes |
+| Edge & Identity | Phase 1 of the [two-phase bootstrap](#two-phase-bootstrap). | Yes |
+| Certificates | DNS-01 strategies only: waits for Caddy to serve valid certificates. | No |
+| Provisioning Zitadel | Phase 2. | Yes (`.env`) |
+| Core & application stack | Phase 3. | Yes (`.alfheim.installed` at the end) |
+
+A plain re-run of an installed root prints three stages: provisioning, service
+databases, and the application stack.
+
+### Preflight checks
+
+| Check | Fails when |
+| :--- | :--- |
+| `dns` | DNS-01 strategies only: the provider rejects the API token (see [TLS strategies](#tls-strategies)). Leftover challenge records are warnings. |
+| `files` | `compose.prod.yaml` or a file it bind-mounts is missing or is a directory. Checked for the profiles that will start: `infrastructure/postgres/init-multiple-dbs.sh` always, `infrastructure/telemetry/collector/config.yaml`, `infrastructure/telemetry/vector/vector.toml` and `infrastructure/telemetry/victoriametrics/scrape.yml` with telemetry on, plus the rendered Caddyfile. |
+| `compose` | `docker compose config -q`, run with the rendered `.env` and the enabled profiles, fails or warns that a variable is not set. |
+| `images` | An image of an enabled service has no `linux/<host arch>` variant, neither already pulled nor in its registry (`docker manifest inspect`). |
+| `disk` | The Docker data root (`docker info`) has less than 4 GiB free. When the data root lives in a VM (Docker Desktop, OrbStack), a note asks you to check that VM's disk instead. |
+
+When a check fails, the run stops with exit code `1`, lists every problem and
+states that nothing was written. A `--dry-run` runs only `files` and (when the
+`docker` CLI exists) `compose`, and prints failures as warnings.
+
+### Progress while the stack starts
+
+* `docker compose pull` reports each finished image, for example
+  `pulled zitadel (3/12)`, instead of staying silent.
+* While the installer waits for a container, it prints
+  `waiting for <service>: <state>, <seconds>s` every 15 seconds.
+* A container that restarts 3 times during the wait fails the run at once,
+  and the error includes its last 30 log lines.
+
+---
+
+## Recovering from a failed run
+
+When a run fails after the [Writing the configuration](#install-stages) stage,
+the installer lists every file it wrote and prints one command that returns
+the root to its state before the run, for example:
+
+```text
+This run wrote these files into /opt/alfheim:
+  - .env
+  - infrastructure/caddy/Caddyfile
+To return to a clean installation root (this also removes the containers and volumes the run created):
+  cd /opt/alfheim && docker compose -f compose.prod.yaml down -v --remove-orphans && rm -f -- .env infrastructure/caddy/Caddyfile
+```
+
+| Root before the run | Reset command |
+| :--- | :--- |
+| No `.env` (a first install) | Removes the containers and volumes of the run, then every file it wrote, including the Zitadel `pat.txt` and the provisioning machine key if they were created. |
+| A `.env` existed (re-run, reconfigure) | Restores each overwritten file from `.alfheim-backups/<UTC timestamp>/` and deletes files the run created. Containers and volumes are left alone. |
+
+You can also fix the reported problem and run `alfheim-setup` again: it reuses
+the written `.env` and its secrets. A failure in the preflight writes nothing,
+so it prints no reset command.
+
+---
+
 ## The `update` subcommand
 
 ```
@@ -257,10 +334,10 @@ TOKEN=$(alfheim-setup zitadel-token --env-file /opt/alfheim/.env)
 | Phase | Services | Waits for |
 | :--- | :--- | :--- |
 | 1 — Edge & Identity | `postgres-core`, `caddy`, `zitadel` | `alfheim_postgres_core` (120 s), `alfheim_caddy` (90 s), `alfheim_zitadel` (300 s) |
-| 2 — Zitadel provisioning | — | Reconciles the `Alfheim` project, the web client and, when `OTEL_ENABLED=true`, the Grafana client via the Management API and writes their IDs to `.env`; turns self-registration off and reconciles the configured social login providers and the SMTP e-mail provider |
+| 2 — Zitadel provisioning | — | Reconciles the `Alfheim` project, the web client, the native app client and, when `OTEL_ENABLED=true`, the Grafana client via the Management API and writes their IDs to `.env`; turns self-registration off and reconciles the configured social login providers and the SMTP e-mail provider |
 | 3 — Core & Application Stack | all remaining services of the Lean Core and the enabled apps (`COMPOSE_PROFILES`) | `dashboard-backend` (240 s), `dashboard-frontend` (180 s) |
 
-During provisioning, the installer creates the Zitadel project "Alfheim" and one client shared by the dashboard and every app frontend. It creates the Grafana client only when telemetry is on (`OTEL_ENABLED=true` in `.env`; a fresh install starts with it off). It writes the client IDs to `.env`.
+During provisioning, the installer creates the Zitadel project "Alfheim" and one client shared by the dashboard and every app frontend. It creates the Grafana client only when telemetry is on (`OTEL_ENABLED=true` in `.env`; a fresh install starts with it off). It also reconciles **Alfheim Native**, the public client of the native apps (redirect `alfheim://oauth/callback`), prints its id and sets the instance token lifetimes (access and ID tokens 1 hour, refresh tokens 30 days idle, 90 days absolute); see [native clients](../explanation/authentication-security.md#native-clients). It writes the client IDs to `.env`. On an existing installation a failure of the native client or the lifetimes is a warning, so the run still finishes.
 
 ### Zitadel credential
 
@@ -290,7 +367,7 @@ Provisioning uses Zitadel's v2 services wherever Zitadel 4 offers a write API (#
 | Operator role grant | `zitadel.authorization.v2.AuthorizationService`: `ListAuthorizations`, `CreateAuthorization`, `UpdateAuthorization`; user lookup with `zitadel.user.v2.UserService/ListUsers` |
 | Machine key rotation | `zitadel.user.v2.UserService`: `GetUserByID`, `AddKey`, `ListKeys`, `RemoveKey`, `ListPersonalAccessTokens`, `RemovePersonalAccessToken`; the token's user from the OIDC userinfo endpoint |
 
-Three areas stay on v1 because Zitadel 4 (checked against v4.20.3) has no v2 write API for them: the login policy (`/admin/v1/policies/login`, `/management/v1/policies/login` and their `/idps` links), identity provider templates (`/admin/v1/idps/...`) and SMTP providers (`/admin/v1/email/...`). They move when Zitadel ships the replacements. Operator-visible behaviour did not change.
+Four areas stay on v1 because Zitadel 4 (checked against v4.20.3) has no v2 write API for them: the login policy (`/admin/v1/policies/login`, `/management/v1/policies/login` and their `/idps` links), identity provider templates (`/admin/v1/idps/...`), SMTP providers (`/admin/v1/email/...`) and the OIDC token lifetimes (`/admin/v1/settings/oidc`). They move when Zitadel ships the replacements. Operator-visible behaviour did not change.
 
 ### E-mail (SMTP)
 
@@ -307,13 +384,15 @@ The hidden `provision` subcommand takes `--telemetry` (or `--telemetry=false`) t
 | Code | Meaning |
 | :--- | :--- |
 | `0` | Success. |
-| `1` | Runtime failure — host not ready, validation failed, a container did not become healthy. |
+| `1` | Runtime failure — host not ready, validation or preflight failed, a container did not become healthy or kept restarting. |
 | `2` | Usage error — unknown flag, stray argument, or a missing required input in non-interactive mode. |
 | `130` | Interrupted (SIGINT/SIGTERM). Containers already started are left running. |
 
-On interrupt the terminal is restored and the resume command is printed.
-Nothing is torn down, because a half-finished Zitadel initialisation must not
-be destroyed.
+On interrupt the terminal is restored and the resume command is printed, followed
+by the written files and the reset command described in
+[Recovering from a failed run](#recovering-from-a-failed-run). Nothing is torn
+down automatically, because a half-finished Zitadel initialisation must not be
+destroyed.
 
 ---
 
@@ -325,6 +404,7 @@ be destroyed.
 | `infrastructure/zitadel/provisioner/machine-key.json` | `0600` (directory `0700`) | Machine key of the Zitadel provisioning user, rotated on every provisioning run. See [Zitadel credential](#zitadel-credential). |
 | `infrastructure/caddy/Caddyfile` | `0644` | Rendered ingress configuration. Contains no credential; DNS tokens are referenced as `{env.NAME}`. |
 | `.alfheim.installed` | `0644` | Completion marker: version and timestamp. |
+| `.alfheim-backups/<UTC timestamp>/` | as the originals | Copies of `.env` and the Caddyfile taken before a run overwrites them; the reset command restores from here. |
 | `data/caddy/certs/` | `0700` | Created for `--tls custom` in the default location. |
 
 ---

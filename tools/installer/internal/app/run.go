@@ -10,19 +10,19 @@ import (
 	"strings"
 	"time"
 
-	"alfheim/installer/internal/features/apps"
 	"alfheim/installer/internal/features/bootstrap"
 	"alfheim/installer/internal/features/datapaths"
 	"alfheim/installer/internal/features/onboarding"
 	"alfheim/installer/internal/features/provisioning"
+	"alfheim/installer/internal/features/recovery"
 	"alfheim/installer/internal/features/security"
 	"alfheim/installer/internal/features/smtp"
-	"alfheim/installer/internal/features/sociallogin"
 	"alfheim/installer/internal/features/templating"
 	"alfheim/installer/internal/features/tls"
 	"alfheim/installer/internal/shared/envfile"
 	"alfheim/installer/internal/shared/mode"
 	"alfheim/installer/internal/shared/paths"
+	"alfheim/installer/internal/shared/progress"
 	"alfheim/installer/internal/shared/runner"
 	"alfheim/installer/internal/shared/system"
 )
@@ -86,6 +86,11 @@ type App struct {
 	// starts. Injectable for tests, which must not call a real DNS API. When
 	// nil, tls.DNSPreflight is used.
 	DNSPreflight tls.Preflight
+	// PreflightChecks builds the checks that must pass before anything is
+	// written into the installation root. Injectable for tests, whose roots
+	// hold no compose.prod.yaml and whose runner has no registry. When nil,
+	// every real check is used.
+	PreflightChecks PreflightChecks
 	// DataPathPreparer creates and checks the data directories. Injectable for
 	// tests, which must not chown real directories. When nil, the real
 	// filesystem is used.
@@ -99,6 +104,10 @@ type App struct {
 	// nil, security.ReadPrivateKeyFile is used, which refuses a key file
 	// with loose permissions.
 	ReadKey KeyReader
+
+	// journal records what this run wrote into the installation root, so a
+	// failure can name the files and the command that resets them.
+	journal *recovery.Journal
 }
 
 // CertWaiter waits until every host has a valid certificate.
@@ -117,12 +126,23 @@ func (a *App) Run(ctx context.Context) int {
 		if errors.Is(err, context.Canceled) {
 			fmt.Fprintln(a.Stderr, "\nInterrupted. Containers already started were left running.")
 			fmt.Fprintf(a.Stderr, "Resume with: docker compose -f compose.prod.yaml up -d\n")
+			a.reportWrittenFiles()
 			return ExitInterrupt
 		}
 		fmt.Fprintf(a.Stderr, "Error: %v\n", err)
+		a.reportWrittenFiles()
 		return ExitFailure
 	}
 	return ExitOK
+}
+
+// reportWrittenFiles names the files a failed run left in the installation
+// root and the one command that resets them. Nothing is printed when the
+// run failed before writing anything.
+func (a *App) reportWrittenFiles() {
+	if a.journal != nil {
+		a.journal.Report(a.Stderr)
+	}
 }
 
 // execute is the installation proper.
@@ -152,9 +172,6 @@ func (a *App) execute(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := a.preflightDNS(ctx, on, tlsCfg); err != nil {
-		return err
-	}
 	dataPaths, err := a.configureDataPaths(layout)
 	if err != nil {
 		return err
@@ -175,22 +192,71 @@ func (a *App) execute(ctx context.Context) error {
 	// still ModeInstall but already has an .env with the earlier hosts.
 	a.reportDomainChange(layout, on)
 
-	model, target, err := a.renderConfiguration(layout, on, tlsCfg, dataPaths, set, social, mail)
+	stages := progress.NewStages(a.Stdout, installStageCount(a.Options.DryRun, tlsCfg))
+	stages.Next("Rendering the configuration")
+	staged, err := a.stageConfiguration(layout, on, tlsCfg, dataPaths, set, social, mail)
 	if err != nil {
+		return err
+	}
+	if !a.Options.DryRun {
+		defer func() {
+			if err := os.RemoveAll(staged.layout.Root); err != nil {
+				fmt.Fprintf(a.Stderr, "Warning: could not remove the staging directory: %v\n", err)
+			}
+		}()
+	}
+
+	stages.Next("Preflight")
+	if err := a.runPreflight(ctx, PreflightInput{
+		Layout: layout, Staged: staged.layout, Profiles: set.Profiles(),
+		Onboarding: on, TLS: tlsCfg, DryRun: a.Options.DryRun,
+	}); err != nil {
 		return err
 	}
 
 	if a.Options.DryRun {
-		fmt.Fprintf(a.Stdout, "\nDry run complete. Configuration was rendered to %s.\n", target.Root)
-		fmt.Fprintln(a.Stdout, "No container was started and no existing installation was modified.")
-		return nil
+		return a.finishDryRun(staged)
 	}
 
+	stages.Next("Writing the configuration")
+	model, journal, err := a.commitConfiguration(layout, staged)
+	a.journal = journal
+	if err != nil {
+		return err
+	}
 	if err := a.prepareDataPaths(dataPaths); err != nil {
 		return err
 	}
 
-	return a.runBootstrap(ctx, layout, model, current)
+	return a.runBootstrap(ctx, layout, model, current, stages)
+}
+
+// installStageCount is the number of stages an install announces: render,
+// preflight, then for a real run writing, Edge & Identity, provisioning and
+// the application stack, plus the certificate wait of a DNS-01 strategy.
+func installStageCount(dryRun bool, tlsCfg tls.Config) int {
+	if dryRun {
+		return 2
+	}
+	if tlsCfg.Strategy.UsesDNSChallenge() {
+		return 7
+	}
+	return 6
+}
+
+// finishDryRun completes a dry run in its staging directory, which is the
+// rendered output it reports. The internal strategy's root CA is generated
+// there too, exactly as a real run would in the installation root.
+func (a *App) finishDryRun(staged stagedConfig) error {
+	if staged.model.TLS.Strategy == tls.StrategyInternal {
+		if _, err := a.ensureLocalCA(staged.layout, staged.model); err != nil {
+			return err
+		}
+	}
+	fmt.Fprintf(a.Stdout, "Wrote %s\nWrote %s\n", staged.layout.EnvFile(), staged.layout.Caddyfile())
+	fmt.Fprintf(a.Stdout, "\nDry run complete. Configuration was rendered to %s.\n", staged.layout.Root)
+	fmt.Fprintln(a.Stdout, "No container was started and no existing installation was modified.")
+	return nil
 }
 
 // configureDataPaths resolves the host directories for persistent data: flags
@@ -341,112 +407,6 @@ func (a *App) configure(layout paths.Layout) (onboarding.Config, tls.Config, err
 	return on, tlsCfg, nil
 }
 
-// renderConfiguration generates secrets and writes .env and the Caddyfile.
-// It returns the layout actually written to, which for a dry run is a
-// temporary directory rather than the installation root.
-func (a *App) renderConfiguration(
-	layout paths.Layout, on onboarding.Config, tlsCfg tls.Config, dataPaths datapaths.Paths, set apps.Set,
-	social sociallogin.Settings, mail smtp.Settings,
-) (templating.Model, paths.Layout, error) {
-	// Carry forward any secret an earlier run generated.
-	existing := map[string]string{}
-	if previous, err := envfile.ParseFile(layout.EnvFile()); err == nil {
-		existing = previous
-	} else if !errors.Is(err, os.ErrNotExist) && !os.IsNotExist(errors.Unwrap(err)) {
-		fmt.Fprintf(a.Stderr, "Warning: could not read the existing .env: %v\n", err)
-	}
-
-	secrets, err := security.GenerateAll(security.NewGenerator(), existing)
-	if err != nil {
-		return templating.Model{}, layout, err
-	}
-
-	renderer, err := templating.NewRenderer()
-	if err != nil {
-		return templating.Model{}, layout, err
-	}
-
-	target := layout
-	if a.Options.DryRun {
-		// A dry run must never touch an existing installation.
-		tmp, err := os.MkdirTemp("", "alfheim-dry-run-*")
-		if err != nil {
-			return templating.Model{}, layout, fmt.Errorf("alfheim-setup: create dry-run directory: %w", err)
-		}
-		target = paths.Layout{Root: tmp}
-	}
-
-	model := templating.Model{
-		Onboarding: on,
-		TLS:        tlsCfg,
-		Secrets:    secrets,
-		Version:    orUnknown(a.Build.Version),
-		Generated:  a.now(),
-		// A value from an earlier run wins: it may have been set by hand.
-		DockerSocketGID: a.dockerSocketGID(existing),
-		DataPaths:       dataPaths,
-		SocialLogin:     social,
-		SMTP:            mail,
-		DisabledApps:    set.Disabled(),
-		// OTEL_ENABLED follows the telemetry module of the enabled set, so
-		// the rendered .env and the /grafana route never disagree.
-		Telemetry: set.Has(apps.Telemetry),
-	}
-
-	if err := renderer.WriteAll(target, model); err != nil {
-		return model, target, err
-	}
-
-	// The internal strategy's Caddyfile signs with a root CA that must exist
-	// before Caddy starts. It is created once and reused on every later run
-	// (including --reconfigure), so an imported root stays trusted.
-	if tlsCfg.Strategy == tls.StrategyInternal {
-		ca, err := tls.EnsureLocalCA(target, on.BaseDomain, a.now())
-		if err != nil {
-			return model, target, err
-		}
-		model.TLS.LocalCA = &ca
-		verb := "Reusing"
-		if ca.Created {
-			verb = "Generated"
-		}
-		fmt.Fprintf(a.Stdout, "%s local root CA %s (SHA-256 %s)\n", verb, ca.CertFile, ca.Fingerprint)
-	}
-
-	// env.tmpl renders COMPOSE_PROFILES for every app; record the actual set
-	// (ALFHEIM_ENABLED_APPS, its profiles and OTEL_ENABLED for the telemetry
-	// choice) before any compose call.
-	if err := envfile.Update(target.EnvFile(), apps.EnvValues(set, true)); err != nil {
-		return model, target, fmt.Errorf("alfheim-setup: record the enabled apps: %w", err)
-	}
-
-	// env.tmpl always renders the Zitadel-provisioned keys as an empty value
-	// or the __PROVISIONED__ placeholder, since provisioning runs after
-	// rendering. Carry forward whatever an earlier run actually provisioned
-	// (the same way security.GenerateAll carries forward secrets above), or
-	// --reconfigure would silently discard a working Grafana secret (and a
-	// recovery PAT not yet used) and force a full re-provision on the next
-	// boot.
-	if provisioned := carryForwardProvisioned(existing); len(provisioned) > 0 {
-		if err := envfile.Update(target.EnvFile(), provisioned); err != nil {
-			return model, target, fmt.Errorf(
-				"alfheim-setup: carry forward provisioned Zitadel credentials: %w", err)
-		}
-	}
-	// Optional keys an operator added by hand (gateway rate limits) are not
-	// in env.tmpl at all, so a re-render would drop them just as silently.
-	if tuned := carryForwardOperatorTuned(existing); len(tuned) > 0 {
-		if err := envfile.Update(target.EnvFile(), tuned); err != nil {
-			return model, target, fmt.Errorf(
-				"alfheim-setup: carry forward operator-tuned settings: %w", err)
-		}
-	}
-
-	fmt.Fprintf(a.Stdout, "Wrote %s\nWrote %s\nEnabled apps: %s\n",
-		target.EnvFile(), target.Caddyfile(), strings.Join(set.Names(), ", "))
-	return model, target, nil
-}
-
 // dockerSocketGID returns DOCKER_SOCKET_GID for a render: the value already
 // in .env, else the detected owner group of the Docker socket. A failed
 // detection leaves it empty (compose then reports the unset variable) and is
@@ -473,8 +433,12 @@ var provisionedEnvKeys = []string{
 	"ZITADEL_PROJECT_ID",
 	"OIDC_AUDIENCE",
 	"ALFHEIM_WEB_CLIENT_ID",
+	provisioning.NativeClientIDEnvKey,
 	"GRAFANA_OIDC_CLIENT_ID",
 	"GRAFANA_OIDC_CLIENT_SECRET",
+	provisioning.IntegrationsPrincipalEnvKey,
+	provisioning.IntegrationsClientIDEnvKey,
+	provisioning.IntegrationsClientSecretEnvKey,
 	provisioning.FingerprintEnvKey(provisioning.IDPGoogle),
 	provisioning.FingerprintEnvKey(provisioning.IDPApple),
 	provisioning.SMTPFingerprintEnvKey,
@@ -505,7 +469,9 @@ var operatorTunedEnvKeys = []string{
 	"ALFHEIM_RATE_LIMIT_AUTH",
 	"ALFHEIM_RATE_LIMIT_API",
 	"ALFHEIM_RATE_LIMIT_LOOKUP",
+	"ALFHEIM_RATE_LIMIT_WEBHOOK",
 	"ALFHEIM_SIGNUP_ALLOWLIST",
+	"INTEGRATIONS_ALLOWED_HOSTS",
 }
 
 // carryForwardOperatorTuned picks out the operator-tuned values present in
@@ -527,7 +493,7 @@ func carryForwardOperatorTuned(existing map[string]string) map[string]string {
 // picks up the freshly generated client ids and secrets when the second
 // phase starts them.
 func (a *App) runBootstrap(
-	ctx context.Context, layout paths.Layout, model templating.Model, current mode.Mode,
+	ctx context.Context, layout paths.Layout, model templating.Model, current mode.Mode, stages *progress.Stages,
 ) error {
 	if err := a.machineKeyPreparer().Prepare(layout); err != nil {
 		return err
@@ -539,6 +505,7 @@ func (a *App) runBootstrap(
 	}
 	orch := newOrchestrator(a.Runner, layout, a.Stdout, set)
 
+	stages.Next("Edge & Identity: database, ingress gateway and identity provider")
 	if err := orch.RunPhase(ctx, bootstrap.PhaseEdgeAuth); err != nil {
 		return err
 	}
@@ -564,17 +531,20 @@ func (a *App) runBootstrap(
 	// wait for it here: a failed challenge then reads as one, not as a TLS
 	// error from the Zitadel API.
 	if model.TLS.Strategy.UsesDNSChallenge() {
+		stages.Next("Certificates")
 		fmt.Fprintln(a.Stdout, "Phase: Certificates")
 		if err := a.certWaiter().Wait(ctx, ingressHosts(model.Onboarding)); err != nil {
 			return err
 		}
 	}
 
+	stages.Next("Provisioning Zitadel")
 	warnings, err := a.provision(ctx, layout, model.Onboarding)
 	if err != nil {
 		return err
 	}
 
+	stages.Next("Core & application stack")
 	if err := orch.RunPhase(ctx, bootstrap.PhaseCoreStack); err != nil {
 		return err
 	}
@@ -617,6 +587,7 @@ func provisionZitadel(
 		return nil, fmt.Errorf("alfheim-setup: write provisioned credentials to .env: %w", err)
 	}
 	fmt.Fprintln(stdout, "Zitadel OIDC clients are provisioned.")
+	printNativeClient(stdout, result.NativeClientID)
 	printSocialLogin(stdout, result.IDPs)
 	printSMTP(stdout, result.SMTP)
 	printWarnings(stdout, result.Warnings)
@@ -630,23 +601,6 @@ func printWarnings(w io.Writer, warnings []string) {
 	for _, msg := range warnings {
 		fmt.Fprintf(w, "\n!! %s\n", msg)
 	}
-}
-
-// preflightDNS checks the DNS provider token against the hosts Caddy must
-// certify. A dry run skips it, since it only renders configuration.
-func (a *App) preflightDNS(ctx context.Context, on onboarding.Config, tlsCfg tls.Config) error {
-	if a.Options.DryRun || !tlsCfg.Strategy.UsesDNSChallenge() {
-		return nil
-	}
-	preflight := a.DNSPreflight
-	if preflight == nil {
-		preflight = tls.DNSPreflight{}
-	}
-	warnings, err := preflight.Check(ctx, tlsCfg, ingressHosts(on))
-	for _, w := range warnings {
-		fmt.Fprintf(a.Stderr, "Warning: %s\n", w)
-	}
-	return err
 }
 
 // reportDomainChange tells the operator what a changed auth or app host
@@ -732,6 +686,8 @@ func (a *App) runUpdate(ctx context.Context, layout paths.Layout) error {
 	if err := refreshBootstrapPATExpiry(a.Stdout, layout, existing, a.now()); err != nil {
 		return err
 	}
+	stages := progress.NewStages(a.Stdout, 3)
+	stages.Next("Provisioning Zitadel")
 	if _, err := a.provision(ctx, layout, on); err != nil {
 		return err
 	}
@@ -742,9 +698,11 @@ func (a *App) runUpdate(ctx context.Context, layout paths.Layout) error {
 		return err
 	}
 	orch := newOrchestrator(a.Runner, layout, a.Stdout, set)
+	stages.Next("Service databases")
 	if err := orch.EnsureDatabases(ctx); err != nil {
 		return err
 	}
+	stages.Next("Core & application stack")
 	return orch.RunPhase(ctx, bootstrap.PhaseCoreStack)
 }
 

@@ -32,7 +32,7 @@ Leave the RAM above the reservations to the OS and to load peaks. PostgreSQL mem
 * **Linux (Recommended)**: Debian 12 (Bookworm), Ubuntu 22.04 / 24.04 LTS, Fedora Server, Rocky Linux / AlmaLinux 9.
 * **Virtualization**: Proxmox VE (Debian VM or LXC container with `nesting=1` and `keyctl=1`).
 * **SBCs**: Raspberry Pi 4 / 5 (Debian 64-bit / Raspberry Pi OS 64-bit).
-* **Development / macOS**: macOS 14+ with Docker Desktop or OrbStack.
+* **macOS**: macOS 14+ (Apple silicon or Intel) with Docker Desktop or OrbStack. The same `install.sh` command installs Alfheim there; no separate Linux VM is needed. See [macOS in the installer reference](../reference/installer-cli.md#synopsis).
 
 ### Software Prerequisites
 1. **Docker Engine**: Version `25.0.0` or newer (the healthchecks use `start_interval`).
@@ -52,14 +52,15 @@ curl -fsSL https://raw.githubusercontent.com/KroegerLeif/Alfheim/main/install.sh
 ```
 
 ### What the installer does automatically
-1. **`install.sh`** checks for `curl`, confirms a Linux `amd64` or `arm64` host, resolves the release (newest *stable* by default), downloads the matching `alfheim-setup` binary plus the stack assets (`compose.prod.yaml`, telemetry and PostgreSQL init files) into the **current directory**, and verifies each against the release's `SHA256SUMS`. It stops on a missing or mismatched checksum.
+1. **`install.sh`** checks for `curl`, confirms a Linux or macOS `amd64` or `arm64` host (on macOS, that `docker compose` from Docker Desktop or OrbStack works), resolves the release (newest *stable* by default), downloads the matching `alfheim-setup` binary plus the stack assets (`compose.prod.yaml`, telemetry and PostgreSQL init files) into the **current directory**, and verifies each against the release's `SHA256SUMS`. It stops on a missing or mismatched checksum.
 2. **`alfheim-setup`** inspects the host (Docker Engine and Compose v2) and detects the mode: *install*, *update* (existing `.env` or `.alfheim.installed`) or *reconfigure* (`--reconfigure`).
 3. It asks for the domain, administrator e-mail and TLS strategy in the wizard, or reads them from flags and environment variables with `--non-interactive`.
-4. It generates every credential from `crypto/rand` and writes `.env` (mode `0600`) and `infrastructure/caddy/Caddyfile`. Values already in `.env` are carried forward, never regenerated.
-5. For the `internal` TLS strategy it creates a local root CA once (`infrastructure/caddy/pki/root.{crt,key}`, public copy `infrastructure/ca/alfheim-root-ca.crt`) and prints its SHA-256 fingerprint.
-6. **Phase 1, Edge & Identity:** starts `postgres-core`, `caddy` and `zitadel` and waits for them to become healthy.
-7. **Phase 2, Zitadel provisioning:** creates the `Alfheim` project, the web client shared by the dashboard and every app, and the Grafana client through Zitadel's Management API, and writes their IDs into `.env`.
-8. **Phase 3, Core & Application Stack:** pulls and starts every remaining service, waits for the dashboard, and prints the access URLs, the administrator login and, for `internal`, how to trust the root CA.
+4. It generates every credential from `crypto/rand` and renders `.env` and `infrastructure/caddy/Caddyfile` into a temporary directory. Values already in `.env` are carried forward, never regenerated.
+5. **Preflight:** it checks the files `compose.prod.yaml` needs, `docker compose config` with the rendered `.env`, the images for your architecture, the free disk space and (for DNS-01) the DNS token, and lists every problem at once. Only when all pass does it write `.env` (mode `0600`) and the Caddyfile into the installation directory. A later failure prints the written files and one reset command ([details](../reference/installer-cli.md#recovering-from-a-failed-run)).
+6. For the `internal` TLS strategy it creates a local root CA once (`infrastructure/caddy/pki/root.{crt,key}`, public copy `infrastructure/ca/alfheim-root-ca.crt`) and prints its SHA-256 fingerprint.
+7. **Phase 1, Edge & Identity:** starts `postgres-core`, `caddy` and `zitadel` and waits for them to become healthy.
+8. **Phase 2, Zitadel provisioning:** creates the `Alfheim` project, the web client shared by the dashboard and every app, and the Grafana client through Zitadel's Management API, and writes their IDs into `.env`.
+9. **Phase 3, Core & Application Stack:** pulls and starts every remaining service, waits for the dashboard, and prints the access URLs, the administrator login and, for `internal`, how to trust the root CA.
 
 Every strategy serves HTTPS. `hetzner`, `cloudflare` and `desec` obtain Let's Encrypt wildcard certificates, `custom` uses your PEM files, and `internal` signs with the local root CA ([trust it](./trust-local-root-ca.md) on each device).
 

@@ -8,7 +8,7 @@ the `ci-required` check) fails when a pin below disagrees with it.
 
 | Component | Version | Pinned in |
 | --- | --- | --- |
-| Go | `1.27.4` | 13 files |
+| Go | `1.27.4` | 14 files |
 | Python | `3.14` | 21 files |
 | Node.js | `24` | 14 files |
 | Next.js | `16.4.6` | 11 files |
@@ -19,7 +19,7 @@ the `ci-required` check) fails when a pin below disagrees with it.
 
 ## Where each version is pinned
 
-- **Go:** `.github/workflows/go-ci.yml`, `.github/workflows/release.yml`, `.github/workflows/security-scan.yml`, `apps/chat/backend/Dockerfile`, `apps/chat/backend/go.mod`, `core/dashboard/backend/Dockerfile`, `core/dashboard/backend/go.mod`, `core/household/backend/Dockerfile`, `core/household/backend/go.mod`, `go.work`, `infrastructure/caddy/Dockerfile`, `packages/go-shared/go.mod`, `tools/installer/go.mod`
+- **Go:** `.github/workflows/go-ci.yml`, `.github/workflows/release.yml`, `.github/workflows/security-scan.yml`, `.github/workflows/smoke-test.yml`, `apps/chat/backend/Dockerfile`, `apps/chat/backend/go.mod`, `core/dashboard/backend/Dockerfile`, `core/dashboard/backend/go.mod`, `core/household/backend/Dockerfile`, `core/household/backend/go.mod`, `go.work`, `infrastructure/caddy/Dockerfile`, `packages/go-shared/go.mod`, `tools/installer/go.mod`
 - **Python:** `.github/workflows/python-ci.yml`, `.github/workflows/release.yml`, `.github/workflows/security-scan.yml`, `.python-version`, `apps/budget/backend/Dockerfile`, `apps/budget/backend/pyproject.toml`, `apps/chores/backend/Dockerfile`, `apps/chores/backend/pyproject.toml`, `apps/library/backend/Dockerfile`, `apps/library/backend/pyproject.toml`, `apps/maintenance/backend/Dockerfile`, `apps/maintenance/backend/pyproject.toml`, `apps/pantry/backend/Dockerfile`, `apps/pantry/backend/pyproject.toml`, `apps/shopping/backend/Dockerfile`, `apps/shopping/backend/pyproject.toml`, `apps/workout/backend/Dockerfile`, `apps/workout/backend/pyproject.toml`, `packages/backend-shared/pyproject.toml`, `pyproject.toml`, `ruff.toml`
 - **Node.js:** `.github/workflows/deploy-docs.yml`, `.github/workflows/frontend-ci.yml`, `.github/workflows/release.yml`, `.github/workflows/security-scan.yml`, `apps/budget/frontend/Dockerfile`, `apps/chat/frontend/Dockerfile`, `apps/chores/frontend/Dockerfile`, `apps/library/frontend/Dockerfile`, `apps/maintenance/frontend/Dockerfile`, `apps/pantry/frontend/Dockerfile`, `apps/shopping/frontend/Dockerfile`, `apps/workout/frontend/Dockerfile`, `core/dashboard/frontend/Dockerfile`, `core/household/frontend/Dockerfile`
 - **Next.js:** `apps/budget/frontend/package.json`, `apps/chat/frontend/package.json`, `apps/chores/frontend/package.json`, `apps/library/frontend/package.json`, `apps/maintenance/frontend/package.json`, `apps/pantry/frontend/package.json`, `apps/shopping/frontend/package.json`, `apps/workout/frontend/package.json`, `core/dashboard/frontend/package.json`, `core/household/frontend/package.json`, `pnpm-lock.yaml`
