@@ -208,6 +208,16 @@ if [[ "$RUN_GO" == true ]]; then
         done < <({ find apps core -maxdepth 3 -mindepth 2 -type d -name "backend" | sort; echo packages/go-shared; echo tools/installer; })
 
         for service in "${GO_SERVICES[@]}"; do
+            # Container builds run without go.work, so check each module on its own
+            # (the same check go-ci.yml runs); go.work.sum would hide the gap otherwise.
+            log_section "Go Module Tidiness Outside the Workspace ($service)"
+            if (cd "$ROOT_DIR/$service" && GOWORK=off go mod tidy -diff); then
+                log_success "go.mod and go.sum are tidy in module mode ($service)"
+            else
+                log_fail "go.mod or go.sum is stale; run 'GOWORK=off go mod tidy' in $service"
+                ERRORS=$((ERRORS + 1))
+            fi
+
             # Tests with the race detector plus the module's coverage gate (#813),
             # the same script go-ci.yml runs.
             log_section "Go Tests & Coverage Gate ($service)"

@@ -1,10 +1,17 @@
 import React from 'react';
 import { Flag, ExternalLink } from 'lucide-react';
 import { useDocTranslation } from '../../i18n/useDocTranslation';
-import { ROADMAP } from '../../data/roadmap';
+import { ROADMAP, type RoadmapStatus } from '../../data/roadmap';
 import { SectionHeader } from './SectionHeader';
+import { StatusBadge, type StatusTone } from './StatusBadge';
 
-/** Themes of the next releases, each linked to its GitHub milestone. */
+const STATUS_TONE: Record<RoadmapStatus, StatusTone> = {
+  released: 'success',
+  next: 'primary',
+  ongoing: 'warning',
+};
+
+/** The current release and the next steps, each linked to its GitHub milestone. */
 export const RoadmapSection: React.FC = () => {
   const { t } = useDocTranslation();
 
@@ -21,10 +28,14 @@ export const RoadmapSection: React.FC = () => {
         subtitle={t('docs.roadmap.subtitle')}
       />
 
-      <ol className="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <ol className="grid grid-cols-1 md:grid-cols-3 gap-6">
         {ROADMAP.map((release) => (
           <li key={release.id} className="glass-card rounded-2xl p-6 flex flex-col">
-            <h3 className="flex items-center gap-2 text-xl font-bold text-fg">
+            <StatusBadge
+              label={t(`docs.roadmap.status.${release.status}`)}
+              tone={STATUS_TONE[release.status]}
+            />
+            <h3 className="mt-4 flex flex-wrap items-center gap-2 text-xl font-bold text-fg">
               <Flag aria-hidden="true" className="w-5 h-5 text-primary" />
               {release.version}
               <span className="text-sm font-normal text-muted">
@@ -40,7 +51,7 @@ export const RoadmapSection: React.FC = () => {
               rel="noreferrer"
               className="mt-auto pt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:text-primary-hover"
             >
-              {t('docs.roadmap.milestoneLink', { version: release.version })}
+              {t(`docs.roadmap.releases.${release.id}.link`)}
               <ExternalLink aria-hidden="true" className="w-4 h-4" />
             </a>
           </li>
