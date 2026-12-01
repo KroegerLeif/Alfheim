@@ -22,7 +22,14 @@ run on a server in your own home, behind your own sign-in. A default install is 
 recorded in [ADR 0007](explanation/decisions/0007-lean-core-app-set.md); the hardware tiers are in
 the [self-hosting guide](how-to/homelab-deployment.md#hardware-specifications).
 
-For a short tour of the modules, the planned integrations and the roadmap, see the
+## Current release: v0.6.0
+
+v0.6.0 connects Alfheim to the services a household already runs: household app launchers, typed
+plugins for Home Assistant (REST, MCP and signed webhooks), Jellyfin, Navidrome and ALFI's model
+provider, OpenAPI specs and a PKCE client for native apps, the `/kiosk` view for an iPad on the
+wall, and an installer that also runs on macOS. v0.7.0 adds a native SwiftUI client for iPadOS and
+iOS. What each release covers and what comes next is in the [roadmap](explanation/roadmap.md); a
+short tour of the modules and integrations is on the
 [project overview](https://docs.alfheim.loegien.de/).
 
 ## Find your way

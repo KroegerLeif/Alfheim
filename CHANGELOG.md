@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
      Use only Added, Changed, Deprecated, Removed, Fixed and Security, each at most once.
      A release moves these entries under a new version heading and adds its compare link. -->
 
+### Changed
+- Present v0.6.0 as the current release on the landing page and in the docs: launchers and typed plugins are badged as available, the roadmap shows v0.6.0 as released, v0.7.0 (native SwiftUI client with MusicKit, widgets, Siri and App Intents, an offline cache) as next and the Home Assistant, homelab and plugin follow-ups as ongoing, and a new roadmap page explains each (#1003).
+
 ### Fixed
 - Drop the stale `github.com/rogpeppe/go-internal v1.14.1` requirement from the dashboard backend's `go.mod`: its image build runs without `go.work` and failed on the missing `go.sum` entry, which stopped the v0.6.0 release pipeline before any image or release asset was published; `go-ci` and `./scripts/verify.sh --go` now run `GOWORK=off go mod tidy -diff` per module.
 
