@@ -30,7 +30,10 @@ FROM alpine:3.24 AS runner
 
 WORKDIR /app
 
-RUN apk add --no-cache ca-certificates tzdata \
+# Point releases of alpine:3.24 lag behind Alpine security fixes (openssl); upgrade the
+# installed packages so the release Trivy gate sees the patched versions.
+RUN apk upgrade --no-cache \
+    && apk add --no-cache ca-certificates tzdata \
     && addgroup -S -g 10001 appgroup \
     && adduser -S -u 10001 -G appgroup appuser
 

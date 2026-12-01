@@ -37,8 +37,11 @@ RUN pnpm run build
 
 # Stage 3: Runner
 FROM node:24-alpine AS runner
-# The runner only executes node; drop npm/npx/corepack/yarn so their bundled deps do not trip the image scan.
-RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /opt/yarn* /usr/local/bin/yarn /usr/local/bin/yarnpkg
+# The base image lags behind Alpine security fixes (openssl); upgrade its packages so the release
+# Trivy gate sees the patched versions. The runner only executes node; drop npm/npx/corepack/yarn
+# so their bundled deps do not trip the image scan.
+RUN apk upgrade --no-cache \
+    && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /opt/yarn* /usr/local/bin/yarn /usr/local/bin/yarnpkg
 WORKDIR /app
 
 ENV NODE_ENV=production
