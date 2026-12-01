@@ -13,7 +13,7 @@ the `ci-required` check) fails when a pin below disagrees with it.
 | Node.js | `24` | 14 files |
 | Next.js | `16.4.6` | 11 files |
 | PostgreSQL | `18` | 5 files |
-| Zitadel | `4.20.3` | 2 files |
+| Zitadel | `4.20.6` | 2 files |
 | Caddy | `2.11.9` | 1 file |
 | RustFS | `1.0.0-rc.6` | 2 files |
 

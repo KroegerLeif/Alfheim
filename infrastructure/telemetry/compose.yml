@@ -3,7 +3,7 @@
 
 services:
   victoriametrics:
-    image: victoriametrics/victoria-metrics:v1.156.0
+    image: victoriametrics/victoria-metrics:v1.157.0
     container_name: victoriametrics
     profiles: ["telemetry"]
     restart: unless-stopped
@@ -38,7 +38,7 @@ services:
 
   # Host metrics scraped by VictoriaMetrics (same setup as compose.prod.yaml).
   node-exporter:
-    image: prom/node-exporter:v1.12.1
+    image: prom/node-exporter:v1.13.1
     container_name: node-exporter
     profiles: ["telemetry"]
     restart: unless-stopped
@@ -106,7 +106,7 @@ services:
           cpus: 0.10
 
   victorialogs:
-    image: victoriametrics/victoria-logs:v1.53.0
+    image: victoriametrics/victoria-logs:v1.54.0
     container_name: victorialogs
     profiles: ["telemetry"]
     restart: unless-stopped
@@ -142,7 +142,7 @@ services:
       start_period: 10s
 
   otel-collector:
-    image: otel/opentelemetry-collector-contrib:0.165.0
+    image: otel/opentelemetry-collector-contrib:0.166.0
     container_name: otel-collector
     profiles: ["telemetry"]
     restart: unless-stopped
@@ -183,7 +183,7 @@ services:
   # Read-only Docker API gateway for Vector (same allowlist as compose.prod.yaml).
   # Vector never mounts docker.sock directly.
   docker-socket-proxy:
-    image: wollomatic/socket-proxy:1.13.2
+    image: wollomatic/socket-proxy:1.14.0
     container_name: docker-socket-proxy
     profiles: ["telemetry"]
     restart: unless-stopped
@@ -224,7 +224,7 @@ services:
       - docker-proxy-net
 
   vector:
-    image: timberio/vector:0.61.0-alpine
+    image: timberio/vector:0.62.0-alpine
     container_name: vector-shipper
     profiles: ["telemetry"]
     restart: unless-stopped
@@ -257,7 +257,7 @@ services:
         condition: service_healthy
 
   grafana:
-    image: grafana/grafana:13.3.1
+    image: grafana/grafana:13.3.2
     container_name: alfheim_grafana
     profiles: ["telemetry"]
     restart: unless-stopped
