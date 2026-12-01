@@ -38,6 +38,7 @@ All backends and `packages/backend-shared` form one `uv` workspace. `uv sync --a
 Modules: `apps/chat/backend`, `core/dashboard/backend`, `core/household/backend`, `packages/go-shared`, `tools/installer`.
 
 - `gofmt -l .` prints nothing, `go vet ./...` passes.
+- `GOWORK=off go mod tidy -diff` prints nothing: images build each module without `go.work`, so `go.mod` and `go.sum` must be complete on their own.
 - `golangci-lint run --enable-only revive` passes (doc comments on exported identifiers).
 - `scripts/check-go-coverage.sh <module>` runs `go test -race` with `-coverpkg` over the whole module and enforces the module's coverage gate. `verify.sh --go` and the `go-ci.yml` test matrix call the same script, so the gates live in one place (#813):
 
@@ -114,7 +115,7 @@ Every FastMCP tool has a docstring and type annotations, handles exceptions and 
 | --- | --- |
 | `ci-required.yml` | Path filter, stack gates, aggregated `ci-required` check |
 | `python-ci.yml` | Ruff, ty, per-app pytest with the 95 % gate, `packages/backend-shared` pytest |
-| `go-ci.yml` | gofmt, `go vet`, revive, `go test -race` per module, installer coverage gate and cross-compile |
+| `go-ci.yml` | gofmt, `go vet`, module tidiness outside the workspace, revive, `go test -race` per module, installer coverage gate and cross-compile |
 | `frontend-ci.yml` | `pnpm check-types`, ESLint, Vitest with coverage floors, `next build` for every frontend (matrix) |
 | `security-scan.yml` | gitleaks on every push and pull request; pip-audit, govulncheck, pnpm audit and Trivy when dependencies change; all scans weekly |
 | `smoke-test.yml` | Caddy gateway startup, gateway rate limits and CSP (`scripts/test-gateway-hardening.sh`), production core stack startup |
