@@ -8,7 +8,7 @@ It is deployed at the site root. The Diataxis documentation portal is a separate
 
 ## 1. Overview
 
-The landing page introduces Alfheim as a local-first household OS: the Lean Core and its hardware tiers, the core and optional modules, the two integration layers of ADR 0010 and the roadmap. It is a marketing surface, not a documentation surface: facts it shows are summaries of `docs/`, which stays the source of truth.
+The landing page introduces Alfheim as a local-first household OS: the Lean Core and its hardware tiers, the core and optional modules, the two integration layers of ADR 0010 (released in v0.6.0) and the roadmap from the current release to v0.7.0. It is a marketing surface, not a documentation surface: facts it shows are summaries of `docs/`, which stays the source of truth.
 
 ### Key Highlights
 * **Tech Stack**: React 19, TypeScript, Vite 8, Tailwind CSS v4, Lucide React.
@@ -28,7 +28,7 @@ websites/landing/
 │   ├── components/
 │   │   ├── icons/          # Brand logo re-exported from @alfheim/shared
 │   │   ├── layout/         # Navbar, Footer
-│   │   └── sections/       # Hero, LeanCore (+ HardwareTierTable), AppsGrid, Integrations, Roadmap
+│   │   └── sections/       # Hero, LeanCore (+ HardwareTierTable), AppsGrid, Integrations, Roadmap, StatusBadge
 │   ├── data/               # Typed facts: leanCore.ts (mirrors the hardware tiers), modules.ts, roadmap.ts, links.ts
 │   ├── i18n/               # React i18n hook consuming @alfheim/shared
 │   ├── App.tsx             # Main application layout

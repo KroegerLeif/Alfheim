@@ -133,11 +133,11 @@
       "badge": "Integrationen",
       "title": "Verbinde die Dienste, die du schon betreibst",
       "subtitle": "Alfheim trennt zwei Arten von Integration: Links, die eine andere App nur öffnen, und Plugins, die mit ihr sprechen.",
-      "planned": "Geplant für v0.6.0",
+      "available": "Verfügbar seit v0.6.0",
       "launchers": {
         "title": "App-Launcher",
         "description": "Vom Haushalt verwaltete Kacheln, die Home Assistant, Jellyfin, YouTube oder jede andere Adresse in einem neuen Tab öffnen. Es sind nur Links: Alfheim ruft das Ziel nie auf und speichert kein Geheimnis dafür.",
-        "today": "Schon heute kann der Betreiber solche Links für alle in deploy/stack-apps.yaml eintragen."
+        "today": "Besitzer und Admins legen sie in den Dashboard-Einstellungen an; der Betreiber kann weiterhin Links für alle Haushalte in deploy/stack-apps.yaml eintragen."
       },
       "plugins": {
         "title": "Typisierte Plugins",
@@ -145,15 +145,15 @@
         "items": {
           "homeAssistant": {
             "name": "Home Assistant",
-            "description": "Dein Smart Home lesen und steuern, im Dashboard und über ALFI."
+            "description": "Angeheftete Entitätszustände im Dashboard und im iPad-Kiosk, die MCP-Tools von Home Assistant für ALFI und signierte Webhooks, die aus Ereignissen Aufgaben machen."
           },
           "media": {
             "name": "Jellyfin und Navidrome",
-            "description": "Verbinde deine Medienserver für Filme, Serien und Musik."
+            "description": "„Läuft gerade“ im Dashboard und im Kiosk, mit Wiedergabesteuerung für Jellyfin."
           },
           "llm": {
             "name": "ALFI-LLM-Anbieter",
-            "description": "Wähle, welches Sprachmodell ALFI für den Haushalt nutzt."
+            "description": "Verbinde ALFI für den ganzen Haushalt mit Ollama oder einer OpenAI-kompatiblen API."
           }
         }
       },
@@ -161,19 +161,30 @@
     },
     "roadmap": {
       "badge": "Roadmap",
-      "title": "Was als Nächstes kommt",
-      "subtitle": "Jede Version ist als GitHub-Meilenstein mit ihren Issues geplant.",
+      "title": "Wo Alfheim steht",
+      "subtitle": "v0.6.0 ist die aktuelle Version. Jeder nächste Schritt ist als GitHub-Meilenstein mit seinen Issues geplant.",
+      "status": {
+        "released": "Aktuelle Version",
+        "next": "Als Nächstes",
+        "ongoing": "Laufend"
+      },
       "releases": {
         "v060": {
-          "title": "Integrationen und Stabilität",
-          "theme": "Härtung von CI und Installer, diese Website, App-Launcher für Haushalte, typisierte Plugins für Home Assistant, Jellyfin, Navidrome und ALFIs LLM-Anbieter sowie API-Verträge für native Clients (OpenAPI, PKCE)."
+          "title": "Lean Core und Integrationen",
+          "theme": "Der Lean Core mit zuschaltbaren Modulen, typisierte Plugins für Home Assistant (REST, MCP und Webhook-Auslöser), Jellyfin und Navidrome, die ALFI-Anbieterkarte, OpenAPI-Spezifikationen, Zitadel-PKCE für native Clients, die /kiosk-Ansicht für das iPad und der Installer für macOS und Linux.",
+          "link": "Erledigte v0.6.0-Issues auf GitHub"
         },
         "v070": {
           "title": "Nativer Apple-Client",
-          "theme": "Eine SwiftUI-App für iPad und iPhone, beschränkt auf das, was der Browser nicht kann: MusicKit und AirPlay, Widgets, Siri und ein Offline-Cache."
+          "theme": "Eine SwiftUI-App für iPadOS und iOS, beschränkt auf das, was Browser und geführter Zugriff nicht können: Apple Music über MusicKit und AirPlay, Widgets für Home- und Sperrbildschirm, Siri und App Intents sowie ein schreibgeschützter Offline-Cache.",
+          "link": "Meilenstein v0.7.0 auf GitHub"
+        },
+        "followUps": {
+          "title": "Homelab und Plugins",
+          "theme": "Angeheftete Home-Assistant-Entitäten schalten, wenn Steuerung erlaubt ist, laufende Homelab-Installationen auf Proxmox härten und die typisierten Plugins weiter verfeinern.",
+          "link": "Backlog auf GitHub"
         }
-      },
-      "milestoneLink": "Meilenstein {version} auf GitHub"
+      }
     },
     "footer": {
       "tagline": "Ein Local-first-Haushalts-OS.",

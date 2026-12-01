@@ -133,11 +133,11 @@
       "badge": "Integracje",
       "title": "Połącz usługi, których już używasz",
       "subtitle": "Alfheim rozdziela dwa rodzaje integracji: linki, które tylko otwierają inną aplikację, i wtyczki, które się z nią komunikują.",
-      "planned": "Planowane w v0.6.0",
+      "available": "Dostępne od v0.6.0",
       "launchers": {
         "title": "Launchery aplikacji",
         "description": "Kafelki zarządzane przez gospodarstwo, które otwierają Home Assistant, Jellyfin, YouTube lub dowolny inny adres w nowej karcie. To tylko linki: Alfheim nigdy nie wywołuje celu i nie przechowuje dla niego sekretów.",
-        "today": "Już dziś operator może dodać takie linki dla wszystkich w deploy/stack-apps.yaml."
+        "today": "Właściciele i administratorzy dodają je w ustawieniach pulpitu; operator nadal może dodać linki dla wszystkich gospodarstw w deploy/stack-apps.yaml."
       },
       "plugins": {
         "title": "Wtyczki typowane",
@@ -145,15 +145,15 @@
         "items": {
           "homeAssistant": {
             "name": "Home Assistant",
-            "description": "Odczytuj i steruj inteligentnym domem z pulpitu i przez ALFI."
+            "description": "Przypięte stany encji na pulpicie i w kiosku na iPadzie, narzędzia MCP Home Assistant dla ALFI oraz podpisane webhooki, które zamieniają zdarzenia w obowiązki."
           },
           "media": {
             "name": "Jellyfin i Navidrome",
-            "description": "Połącz swoje serwery multimediów z filmami, serialami i muzyką."
+            "description": "„Teraz odtwarzane” na pulpicie i w kiosku, ze sterowaniem odtwarzaniem w Jellyfin."
           },
           "llm": {
             "name": "Dostawca LLM dla ALFI",
-            "description": "Wybierz model językowy, którego ALFI używa w gospodarstwie."
+            "description": "Połącz ALFI z Ollamą lub API zgodnym z OpenAI dla całego gospodarstwa."
           }
         }
       },
@@ -161,19 +161,30 @@
     },
     "roadmap": {
       "badge": "Plan rozwoju",
-      "title": "Co dalej",
-      "subtitle": "Każde wydanie jest planowane jako kamień milowy na GitHubie wraz z jego zgłoszeniami.",
+      "title": "Gdzie jest Alfheim",
+      "subtitle": "v0.6.0 to bieżące wydanie. Każdy kolejny krok jest planowany jako kamień milowy na GitHubie wraz z jego zgłoszeniami.",
+      "status": {
+        "released": "Bieżące wydanie",
+        "next": "Następne",
+        "ongoing": "W toku"
+      },
       "releases": {
         "v060": {
-          "title": "Integracje i stabilność",
-          "theme": "Wzmocnienie CI i instalatora, ta strona, launchery aplikacji dla gospodarstw, wtyczki typowane dla Home Assistant, Jellyfin, Navidrome i dostawcy LLM dla ALFI oraz kontrakty API gotowe na natywne klienty (OpenAPI, PKCE)."
+          "title": "Lean Core i integracje",
+          "theme": "Lean Core z włączanymi modułami, wtyczki typowane dla Home Assistant (REST, MCP i wyzwalacze webhook), Jellyfin i Navidrome, karta dostawcy ALFI, specyfikacje OpenAPI, Zitadel PKCE dla natywnych klientów, widok /kiosk dla iPada oraz instalator dla macOS i Linuksa.",
+          "link": "Zamknięte zgłoszenia v0.6.0 na GitHubie"
         },
         "v070": {
           "title": "Natywny klient Apple",
-          "theme": "Aplikacja SwiftUI na iPada i iPhone'a, ograniczona do tego, czego nie potrafi przeglądarka: MusicKit i AirPlay, widżety, Siri i pamięć offline."
+          "theme": "Aplikacja SwiftUI na iPadOS i iOS, ograniczona do tego, czego nie potrafią przeglądarka i dostęp z przewodnikiem: Apple Music przez MusicKit i AirPlay, widżety na ekranie głównym i blokady, Siri i App Intents oraz pamięć offline tylko do odczytu.",
+          "link": "Kamień milowy v0.7.0 na GitHubie"
+        },
+        "followUps": {
+          "title": "Homelab i wtyczki",
+          "theme": "Przełączanie przypiętych encji Home Assistant, gdy sterowanie jest dozwolone, wzmacnianie działających instalacji homelab na Proxmoxie i dalsze dopracowywanie wtyczek typowanych.",
+          "link": "Backlog na GitHubie"
         }
-      },
-      "milestoneLink": "Kamień milowy {version} na GitHubie"
+      }
     },
     "footer": {
       "tagline": "Domowy system operacyjny typu local-first.",

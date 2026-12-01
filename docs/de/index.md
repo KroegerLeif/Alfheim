@@ -23,8 +23,15 @@ Haushalt es braucht. Warum der Kern so geschnitten ist, hält
 [ADR 0007](../en/explanation/decisions/0007-lean-core-app-set.md) (englisch) fest; die Hardware-Stufen stehen
 in der [Installationsanleitung](how-to/homelab-deployment.md).
 
-Einen kurzen Überblick über die Module, die geplanten Integrationen und die Roadmap gibt die
-[Projektübersicht](https://docs.alfheim.loegien.de/).
+## Aktuelle Version: v0.6.0
+
+v0.6.0 verbindet Alfheim mit den Diensten, die ein Haushalt ohnehin betreibt: App-Launcher für den
+Haushalt, typisierte Plugins für Home Assistant (REST, MCP und signierte Webhooks), Jellyfin,
+Navidrome und ALFIs Modellanbieter, OpenAPI-Spezifikationen und ein PKCE-Client für native Apps,
+die Ansicht `/kiosk` für ein iPad an der Wand und ein Installer, der auch unter macOS läuft. v0.7.0
+ergänzt einen nativen SwiftUI-Client für iPadOS und iOS. Was jede Version abdeckt und was als
+Nächstes kommt, steht in der [Roadmap](explanation/roadmap.md); einen kurzen Überblick über Module
+und Integrationen gibt die [Projektübersicht](https://docs.alfheim.loegien.de/).
 
 ## Wegweiser
 

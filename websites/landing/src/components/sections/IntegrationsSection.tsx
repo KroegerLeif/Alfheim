@@ -3,6 +3,7 @@ import { ArrowRight, ExternalLink, Home, Music, Bot, Puzzle, type LucideIcon } f
 import { useDocTranslation } from '../../i18n/useDocTranslation';
 import { docsHref } from '../../data/links';
 import { SectionHeader } from './SectionHeader';
+import { StatusBadge } from './StatusBadge';
 
 /** A typed plugin named in ADR 0010; text under `docs.integrations.plugins.items.<id>`. */
 const PLUGINS: readonly { id: 'homeAssistant' | 'media' | 'llm'; icon: LucideIcon }[] = [
@@ -11,17 +12,10 @@ const PLUGINS: readonly { id: 'homeAssistant' | 'media' | 'llm'; icon: LucideIco
   { id: 'llm', icon: Bot },
 ];
 
-/** Badge for features that are not released yet. */
-const PlannedBadge: React.FC<{ label: string }> = ({ label }) => (
-  <span className="text-xs font-mono px-2.5 py-1 rounded-md border bg-warning/10 text-warning border-warning/30 whitespace-nowrap">
-    {label}
-  </span>
-);
-
 /** The two integration layers of ADR 0010: launchers (links only) and typed plugins. */
 export const IntegrationsSection: React.FC = () => {
   const { t, locale } = useDocTranslation();
-  const planned = t('docs.integrations.planned');
+  const available = t('docs.integrations.available');
 
   return (
     <section
@@ -43,7 +37,7 @@ export const IntegrationsSection: React.FC = () => {
               <ExternalLink aria-hidden="true" className="w-5 h-5 text-primary" />
               {t('docs.integrations.launchers.title')}
             </h3>
-            <PlannedBadge label={planned} />
+            <StatusBadge label={available} tone="success" />
           </div>
           <p className="mt-3 text-sm text-muted leading-relaxed">
             {t('docs.integrations.launchers.description')}
@@ -57,7 +51,7 @@ export const IntegrationsSection: React.FC = () => {
               <Puzzle aria-hidden="true" className="w-5 h-5 text-primary" />
               {t('docs.integrations.plugins.title')}
             </h3>
-            <PlannedBadge label={planned} />
+            <StatusBadge label={available} tone="success" />
           </div>
           <p className="mt-3 text-sm text-muted leading-relaxed">
             {t('docs.integrations.plugins.description')}
