@@ -19,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Drop the stale `github.com/rogpeppe/go-internal v1.14.1` requirement from the dashboard backend's `go.mod`: its image build runs without `go.work` and failed on the missing `go.sum` entry, which stopped the v0.6.0 release pipeline before any image or release asset was published; `go-ci` and `./scripts/verify.sh --go` now run `GOWORK=off go mod tidy -diff` per module.
 
+### Security
+- Resolve `cross-spawn` 7.1.2 (GHSA-ghv9-86vm-4v8m, critical: command injection on Windows when spawning batch files) and `minimatch` 11.0.10 (GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4, moderate) through workspace overrides, so `pnpm audit` passes again (#1005).
+
 ---
 
 ## [v0.6.0] - 2026-11-29
