@@ -133,11 +133,11 @@
       "badge": "Integrations",
       "title": "Connect the services you already run",
       "subtitle": "Alfheim keeps two kinds of integration apart: links that only open another app, and plugins that talk to it.",
-      "planned": "Planned for v0.6.0",
+      "available": "Available since v0.6.0",
       "launchers": {
         "title": "App launchers",
         "description": "Household-managed tiles that open Home Assistant, Jellyfin, YouTube or any other address in a new tab. They are links only: Alfheim never calls the target and stores no secret for it.",
-        "today": "Today the operator can already add such links for everyone in deploy/stack-apps.yaml."
+        "today": "Owners and admins add them in the dashboard settings; the operator can still list links for every household in deploy/stack-apps.yaml."
       },
       "plugins": {
         "title": "Typed plugins",
@@ -145,15 +145,15 @@
         "items": {
           "homeAssistant": {
             "name": "Home Assistant",
-            "description": "Read and control your smart home, from the dashboard and through ALFI."
+            "description": "Pinned entity states on the dashboard and the iPad kiosk, Home Assistant's MCP tools for ALFI, and signed webhooks that turn events into chores."
           },
           "media": {
             "name": "Jellyfin and Navidrome",
-            "description": "Connect your media servers for films, series and music."
+            "description": "\"Now playing\" on the dashboard and the kiosk, with playback control for Jellyfin."
           },
           "llm": {
             "name": "ALFI LLM provider",
-            "description": "Choose which language model ALFI uses for the household."
+            "description": "Connect ALFI to Ollama or an OpenAI-compatible API for the whole household."
           }
         }
       },
@@ -161,19 +161,30 @@
     },
     "roadmap": {
       "badge": "Roadmap",
-      "title": "What comes next",
-      "subtitle": "Each release is planned as a GitHub milestone with its issues.",
+      "title": "Where Alfheim stands",
+      "subtitle": "v0.6.0 is the current release. Each next step is planned as a GitHub milestone with its issues.",
+      "status": {
+        "released": "Current release",
+        "next": "Next",
+        "ongoing": "Ongoing"
+      },
       "releases": {
         "v060": {
-          "title": "Integrations and stability",
-          "theme": "CI and installer hardening, this site, household app launchers, typed plugins for Home Assistant, Jellyfin, Navidrome and ALFI's LLM provider, and native-ready API contracts (OpenAPI, PKCE)."
+          "title": "Lean Core and integrations",
+          "theme": "The Lean Core with modules you switch on, typed plugins for Home Assistant (REST, MCP and webhook triggers), Jellyfin and Navidrome, the ALFI provider card, OpenAPI specs, Zitadel PKCE for native clients, the /kiosk view for the iPad, and the installer on macOS and Linux.",
+          "link": "Closed v0.6.0 issues on GitHub"
         },
         "v070": {
           "title": "Native Apple client",
-          "theme": "A SwiftUI app for iPad and iPhone, limited to what the browser cannot do: MusicKit and AirPlay, widgets, Siri and an offline cache."
+          "theme": "A SwiftUI app for iPadOS and iOS, limited to what the browser and Guided Access cannot do: Apple Music through MusicKit and AirPlay, home and lock screen widgets, Siri and App Intents, and a read-only offline cache.",
+          "link": "v0.7.0 milestone on GitHub"
+        },
+        "followUps": {
+          "title": "Homelab and plugins",
+          "theme": "Toggle pinned Home Assistant entities when control is allowed, harden live homelab installs on Proxmox, and keep refining the typed plugins.",
+          "link": "Backlog on GitHub"
         }
-      },
-      "milestoneLink": "{version} milestone on GitHub"
+      }
     },
     "footer": {
       "tagline": "A local-first household OS.",
