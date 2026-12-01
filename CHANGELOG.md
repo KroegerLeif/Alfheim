@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
      Use only Added, Changed, Deprecated, Removed, Fixed and Security, each at most once.
      A release moves these entries under a new version heading and adds its compare link. -->
 
+### Fixed
+- Drop the stale `github.com/rogpeppe/go-internal v1.14.1` requirement from the dashboard backend's `go.mod`: its image build runs without `go.work` and failed on the missing `go.sum` entry, which stopped the v0.6.0 release pipeline before any image or release asset was published; `go-ci` and `./scripts/verify.sh --go` now run `GOWORK=off go mod tidy -diff` per module.
+
 ---
 
 ## [v0.6.0] - 2026-11-29

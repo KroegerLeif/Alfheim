@@ -55,6 +55,13 @@ jobs:
       - name: Run Go Vet
         run: go vet ./...
 
+      # Images build each module without go.work (excluded by .dockerignore), so
+      # go.work.sum cannot hide a stale go.mod or go.sum here; v0.6.0 failed on it.
+      - name: Check go.mod and go.sum Outside the Workspace
+        env:
+          GOWORK: 'off'
+        run: go mod tidy -diff
+
       - name: Check Doc Comments on Exported Identifiers (revive)
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
