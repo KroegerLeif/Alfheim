@@ -65,6 +65,7 @@ Release from the v0.6.0 milestone (32 issues): the dashboard gains a typed plugi
 ### Security
 - Sign release attestations with `actions/attest` instead of the deprecated `actions/attest-sbom` and `actions/attest-build-provenance`, and retry each attestation up to three times so a transient Sigstore error no longer fails a release half-published (#950).
 - Resolve `cross-spawn` 7.1.2 (GHSA-ghv9-86vm-4v8m, critical: command injection on Windows when spawning batch files) and `minimatch` 11.0.10 (GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4, moderate) through workspace overrides, so `pnpm audit` passes again (#1005).
+- Upgrade the Alpine packages in the runtime stage of every frontend and Go backend image, as the Python images already do, so they ship OpenSSL 3.5.10 instead of 3.5.9-r0 (CVE-2026-124709, HIGH), which the release Trivy gate rejected for all 26 image builds (#1007).
 
 ---
 
