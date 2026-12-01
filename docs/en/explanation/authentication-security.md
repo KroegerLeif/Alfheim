@@ -32,7 +32,7 @@ Alfheim uses **Zitadel** as its lightweight, Go-based Identity and Access Manage
 
 ### Zitadel version and login UI
 
-Alfheim runs Zitadel v4 (`ghcr.io/zitadel/zitadel:v4.20.3`), pinned in `compose.prod.yaml` and `infrastructure/compose.yml`. Two settings in those files shape every new instance; Zitadel reads `ZITADEL_DEFAULTINSTANCE_*` and `ZITADEL_FIRSTINSTANCE_*` only when it creates an instance, so changing them later has no effect on an existing one:
+Alfheim runs Zitadel v4 (`ghcr.io/zitadel/zitadel:v4.20.6`), pinned in `compose.prod.yaml` and `infrastructure/compose.yml`. Two settings in those files shape every new instance; Zitadel reads `ZITADEL_DEFAULTINSTANCE_*` and `ZITADEL_FIRSTINSTANCE_*` only when it creates an instance, so changing them later has no effect on an existing one:
 
 * **Login V1 stays the login UI** (`ZITADEL_DEFAULTINSTANCE_FEATURES_LOGINV2_REQUIRED=false`). Zitadel v4 would otherwise make new instances send every authorize request to Login V2 at `/ui/v2/login`, a separate Next.js container (`zitadel-login`) that needs its own login-client token. Login V1 is served by the Zitadel binary at `/ui/login`, is still supported in v4, and already renders buttons for external identity providers. It costs no extra container or memory, and Caddy keeps proxying the whole auth host to one upstream.
 * **Tokens are signed with RSA web keys** (`ZITADEL_DEFAULTINSTANCE_WEBKEYS_TYPE=rsa`, also v4's default). Since v4, web keys are the only signing keys and the JWKS lists them. Every backend fetches the JWKS from the issuer's discovery document and accepts only `RS256`, so the key type must stay RSA.
