@@ -204,7 +204,7 @@ services:
           memory: 160m
           cpus: 1
   zitadel:
-    image: ghcr.io/zitadel/zitadel:v4.20.3
+    image: ghcr.io/zitadel/zitadel:v4.20.6
     container_name: alfheim_zitadel
     init: true
     restart: unless-stopped
@@ -331,7 +331,7 @@ services:
   # 3. OBSERVABILITY & TELEMETRY
   # ----------------------------------------------------------------------------
   victoriametrics:
-    image: victoriametrics/victoria-metrics:v1.156.0
+    image: victoriametrics/victoria-metrics:v1.157.0
     container_name: victoriametrics
     profiles: ["telemetry"]
     restart: unless-stopped
@@ -371,7 +371,7 @@ services:
   # off on purpose: in a bridge-networked container it would report the
   # container's own interface, not the host's. No ports are published.
   node-exporter:
-    image: prom/node-exporter:v1.12.1
+    image: prom/node-exporter:v1.13.1
     container_name: node-exporter
     profiles: ["telemetry"]
     restart: unless-stopped
@@ -435,7 +435,7 @@ services:
           cpus: 0.10
 
   victorialogs:
-    image: victoriametrics/victoria-logs:v1.53.0
+    image: victoriametrics/victoria-logs:v1.54.0
     container_name: victorialogs
     profiles: ["telemetry"]
     restart: unless-stopped
@@ -471,7 +471,7 @@ services:
           memory: 64m
           cpus: 0.25
   otel-collector:
-    image: otel/opentelemetry-collector-contrib:0.165.0
+    image: otel/opentelemetry-collector-contrib:0.166.0
     container_name: otel-collector
     profiles: ["telemetry"]
     restart: unless-stopped
@@ -521,7 +521,7 @@ services:
   # is denied by the default-deny allowlist. It sits on a private internal
   # network that only Vector can reach.
   docker-socket-proxy:
-    image: wollomatic/socket-proxy:1.13.2
+    image: wollomatic/socket-proxy:1.14.0
     container_name: docker-socket-proxy
     profiles: ["telemetry"]
     restart: unless-stopped
@@ -563,7 +563,7 @@ services:
           memory: 16m
           cpus: 0.10
   vector:
-    image: timberio/vector:0.61.0-alpine
+    image: timberio/vector:0.62.0-alpine
     container_name: vector-shipper
     profiles: ["telemetry"]
     restart: unless-stopped
@@ -598,7 +598,7 @@ services:
           memory: 48m
           cpus: 0.25
   grafana:
-    image: grafana/grafana:13.3.1
+    image: grafana/grafana:13.3.2
     container_name: alfheim_grafana
     profiles: ["telemetry"]
     restart: unless-stopped

@@ -24,6 +24,11 @@ overrides:
   smol-toml@<1.9.0: ^1.9.0
   fast-uri@>=3.0.0 <3.1.9: ^3.1.9
   postcss-selector-parser@<7.1.6: ^7.1.6
+  # GHSA-ghv9-86vm-4v8m (critical): command injection on Windows when spawning batch files.
+  cross-spawn@>=7.0.0 <7.1.0: ^7.1.2
+  # GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4 (moderate): only typescript-estree pulls
+  # minimatch 10, and the fix ships in 11.0.8; minimatch 3 is not affected.
+  minimatch@>=7.0.0 <11.0.8: ^11.0.10
   # Peer resolution otherwise picks the 2.0.0 pre-release for @astrojs/check, whose
   # runtime crashes `astro check` on exit (bridge.deleteEnv is not a function).
   # Every consumer also accepts ^1.7.1, so stay on the stable 1.x line.

@@ -13,15 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
      Use only Added, Changed, Deprecated, Removed, Fixed and Security, each at most once.
      A release moves these entries under a new version heading and adds its compare link. -->
 
-### Changed
-- Present v0.6.0 as the current release on the landing page and in the docs: launchers and typed plugins are badged as available, the roadmap shows v0.6.0 as released, v0.7.0 (native SwiftUI client with MusicKit, widgets, Siri and App Intents, an offline cache) as next and the Home Assistant, homelab and plugin follow-ups as ongoing, and a new roadmap page explains each (#1003).
-
-### Fixed
-- Drop the stale `github.com/rogpeppe/go-internal v1.14.1` requirement from the dashboard backend's `go.mod`: its image build runs without `go.work` and failed on the missing `go.sum` entry, which stopped the v0.6.0 release pipeline before any image or release asset was published; `go-ci` and `./scripts/verify.sh --go` now run `GOWORK=off go mod tidy -diff` per module.
-
 ---
 
-## [v0.6.0] - 2026-11-29
+## [v0.6.0] - 2026-12-01
 
 Release from the v0.6.0 milestone (32 issues): the dashboard gains a typed plugin framework with encrypted household-scoped credentials, household-managed app launchers and household-bound service principals, on which the Home Assistant plugin (pinned entity states, an MCP proxy for ALFI, signed webhooks that create one-off chores), the Jellyfin and Navidrome "Now playing" plugins and the ALFI assistant card are built. The household, dashboard and chat backends publish committed OpenAPI 3.1 specs with a drift gate, Zitadel provisions a native PKCE application for the coming mobile clients, and the new `/kiosk` view turns an iPad into a touch-first household control center. `alfheim-setup` gains a preflight stage, atomic writes with a rollback hint, install progress, an end-to-end CI job and macOS support with `darwin` builds. Zitadel access and ID tokens now live 1 hour instead of 12, so clients refresh more often.
 
@@ -55,6 +49,7 @@ Release from the v0.6.0 milestone (32 issues): the dashboard gains a typed plugi
 - Let household owners and admins edit the household's shared chat model block even when another member created it; chat now answers a disallowed base URL with `400 invalid_base_url` and a reused API key on a new host with `400 api_key_required` instead of `bad_request` (#962).
 - Enforce a coverage floor per frontend: `defineAlfheimVitestConfig({ thresholds })` sets each app's floor at its measured coverage, and `./scripts/verify.sh --frontend` and `ci-required` run Vitest with `--coverage`, so coverage can no longer drop (#385).
 - Set the Zitadel token lifetimes explicitly during provisioning instead of relying on Zitadel's defaults: access and ID tokens 1 hour (was 12 hours), refresh tokens 30 days idle and 90 days absolute (#896).
+- Present v0.6.0 as the current release on the landing page and in the docs: launchers and typed plugins are badged as available, the roadmap shows v0.6.0 as released, v0.7.0 (native SwiftUI client with MusicKit, widgets, Siri and App Intents, an offline cache) as next and the Home Assistant, homelab and plugin follow-ups as ongoing, and a new roadmap page explains each (#1003).
 
 ### Fixed
 - Serve canonical URLs and the sitemap of the docs portal from `https://docs.alfheim.loegien.de/docs/`, read the landing page release badge from `CHANGELOG.md` instead of a made-up `v2.4 LTS`, and replace the invented `api.alfheim.loegien.de` host with `https://<your-domain>/api/v1/<app>` (#951).
@@ -65,9 +60,12 @@ Release from the v0.6.0 milestone (32 issues): the dashboard gains a typed plugi
 - Stop `install.sh` from aborting when `/dev/tty` exists but cannot be opened (CI runners), and from re-downloading itself when run from a file (#444).
 - Enforce the chores unique indexes `uq_chore_template_name_per_home` and `uq_chore_instance_template_per_date` in the database: both were declared without a table and never created. Migration 0003 renames duplicate template names to `<name> (<id prefix>)`, turns duplicate scheduled instances with a completion into one-off instances, removes the remaining pending duplicates, and creates the indexes; the instance index is partial and skips one-off instances (#987).
 - Let `alfheim-setup` read Zitadel's OIDC settings again when it sets the token lifetimes: the response carries a nested `details` object that made every fresh install stop at provisioning (#896).
+- Drop the stale `github.com/rogpeppe/go-internal v1.14.1` requirement from the dashboard backend's `go.mod`: its image build runs without `go.work` and failed on the missing `go.sum` entry, which stopped the v0.6.0 release pipeline before any image or release asset was published; `go-ci` and `./scripts/verify.sh --go` now run `GOWORK=off go mod tidy -diff` per module (#1002).
 
 ### Security
 - Sign release attestations with `actions/attest` instead of the deprecated `actions/attest-sbom` and `actions/attest-build-provenance`, and retry each attestation up to three times so a transient Sigstore error no longer fails a release half-published (#950).
+- Resolve `cross-spawn` 7.1.2 (GHSA-ghv9-86vm-4v8m, critical: command injection on Windows when spawning batch files) and `minimatch` 11.0.10 (GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4, moderate) through workspace overrides, so `pnpm audit` passes again (#1005).
+- Upgrade the Alpine packages in the runtime stage of every frontend and Go backend image, as the Python images already do, so they ship OpenSSL 3.5.10 instead of 3.5.9-r0 (CVE-2026-124709, HIGH), which the release Trivy gate rejected for all 26 image builds (#1007).
 
 ---
 
