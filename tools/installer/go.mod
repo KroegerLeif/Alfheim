@@ -3,7 +3,7 @@ module alfheim/installer
 go 1.27.4
 
 require (
-	github.com/charmbracelet/huh v1.0.0
+	github.com/charmbracelet/huh v1.0.1
 	github.com/google/go-cmp v0.7.0
 	golang.org/x/mod v0.43.0
 	golang.org/x/term v0.48.0
