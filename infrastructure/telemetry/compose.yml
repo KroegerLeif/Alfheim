@@ -106,7 +106,7 @@ services:
           cpus: 0.10
 
   victorialogs:
-    image: victoriametrics/victoria-logs:v1.54.0
+    image: victoriametrics/victoria-logs:v1.55.0
     container_name: victorialogs
     profiles: ["telemetry"]
     restart: unless-stopped
@@ -224,7 +224,7 @@ services:
       - docker-proxy-net
 
   vector:
-    image: timberio/vector:0.62.0-alpine
+    image: timberio/vector:0.63.0-alpine
     container_name: vector-shipper
     profiles: ["telemetry"]
     restart: unless-stopped
