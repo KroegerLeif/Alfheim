@@ -85,7 +85,7 @@ services:
     stop_grace_period: 10s
 
   zitadel:
-    image: ghcr.io/zitadel/zitadel:v4.20.6
+    image: ghcr.io/zitadel/zitadel:v4.22.0
     container_name: alfheim_zitadel
     init: true
     restart: unless-stopped
@@ -172,7 +172,7 @@ services:
   # Errors.Instance.Domain.AlreadyExists). Runs as root inside the Docker VM,
   # so it needs no sudo on the host and works the same on macOS and Linux.
   zitadel-machinekey-init:
-    image: alpine:3.24
+    image: alpine:3.25
     container_name: alfheim_zitadel_machinekey_init
     user: "0:0"
     restart: "no"
@@ -183,7 +183,7 @@ services:
     network_mode: none
 
   mailpit:
-    image: axllent/mailpit:v1.34.0
+    image: axllent/mailpit:v1.34.1
     container_name: alfheim_mailpit
     restart: unless-stopped
     logging: *default-logging
