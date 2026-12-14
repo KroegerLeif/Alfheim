@@ -3,7 +3,7 @@
 
 services:
   victoriametrics:
-    image: victoriametrics/victoria-metrics:v1.157.0
+    image: victoriametrics/victoria-metrics:v1.158.0
     container_name: victoriametrics
     profiles: ["telemetry"]
     restart: unless-stopped
@@ -106,7 +106,7 @@ services:
           cpus: 0.10
 
   victorialogs:
-    image: victoriametrics/victoria-logs:v1.54.0
+    image: victoriametrics/victoria-logs:v1.56.0
     container_name: victorialogs
     profiles: ["telemetry"]
     restart: unless-stopped
@@ -224,7 +224,7 @@ services:
       - docker-proxy-net
 
   vector:
-    image: timberio/vector:0.62.0-alpine
+    image: timberio/vector:0.63.0-alpine
     container_name: vector-shipper
     profiles: ["telemetry"]
     restart: unless-stopped
@@ -257,7 +257,7 @@ services:
         condition: service_healthy
 
   grafana:
-    image: grafana/grafana:13.3.2
+    image: grafana/grafana:13.4.0
     container_name: alfheim_grafana
     profiles: ["telemetry"]
     restart: unless-stopped
